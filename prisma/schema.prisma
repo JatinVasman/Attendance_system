@@ -1,0 +1,121 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                 String   @id @default(cuid())
+  employeeCode       String   @unique
+  name               String
+  passwordHash       String
+  role               String   @default("EMPLOYEE")
+  isActive           Boolean  @default(true)
+  mustChangePassword Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  attendances    Attendance[]
+  sessions       Session[]
+  leaveRequests  LeaveRequest[] @relation("EmployeeLeaveRequests")
+  reviewedLeaves LeaveRequest[] @relation("ReviewedLeaveRequests")
+  auditLogs      AuditLog[]     @relation("ActorAuditLogs")
+
+  @@map("users")
+}
+
+model Attendance {
+  id              String    @id @default(cuid())
+  userId          String
+  attendanceDate  String
+  checkIn         DateTime?
+  checkOut        DateTime?
+  status          String    @default("PENDING_REVIEW")
+  remark          String?
+  remarkUpdatedAt DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([userId, attendanceDate])
+  @@index([attendanceDate])
+  @@index([userId])
+  @@map("attendances")
+}
+
+model LeaveRequest {
+  id           String    @id @default(cuid())
+  userId       String
+  startDate    String
+  endDate      String
+  leaveType    String
+  reason       String
+  status       String    @default("PENDING")
+  reviewedById String?
+  reviewedAt   DateTime?
+  adminComment String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  user       User  @relation("EmployeeLeaveRequests", fields: [userId], references: [id])
+  reviewedBy User? @relation("ReviewedLeaveRequests", fields: [reviewedById], references: [id])
+
+  @@index([userId])
+  @@index([status])
+  @@map("leave_requests")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([tokenHash])
+  @@index([userId])
+  @@map("sessions")
+}
+
+model Holiday {
+  id        String   @id @default(cuid())
+  date      String   @unique
+  name      String
+  type      String   @default("PUBLIC")
+  createdAt DateTime @default(now())
+
+  @@map("holidays")
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String
+  action    String
+  targetId  String?
+  oldValue  String?
+  newValue  String?
+  reason    String?
+  createdAt DateTime @default(now())
+
+  actor User @relation("ActorAuditLogs", fields: [actorId], references: [id])
+
+  @@index([actorId])
+  @@index([targetId])
+  @@map("audit_logs")
+}
+
+model Setting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
+
+  @@map("settings")
+}
