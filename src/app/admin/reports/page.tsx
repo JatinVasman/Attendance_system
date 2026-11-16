@@ -61,6 +61,10 @@ export default function AdminReportsPage() {
     async function loadEmployees() {
       try {
         const res = await fetch("/api/admin/employees?limit=200");
+        if (res.status === 401) {
+          window.location.href = "/admin/login";
+          return;
+        }
         const json = await res.json();
         if (json.success) {
           setEmployees(json.data.employees || []);
@@ -102,6 +106,10 @@ export default function AdminReportsPage() {
       setLoading(true);
       const query = buildQueryParams("json");
       const res = await fetch(`/api/admin/reports?${query}`);
+      if (res.status === 401) {
+        window.location.href = "/admin/login";
+        return;
+      }
       const data = await res.json();
       if (data.success) {
         setRows(data.data.rows || []);

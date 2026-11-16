@@ -1,8 +1,15 @@
-import { getSession } from "@/lib/auth";
+import { getSession, getAdminSession } from "@/lib/auth";
 import { apiSuccess, apiUnauthorized } from "@/lib/response";
+import { NextRequest } from "next/server";
 
-export async function GET() {
-  const session = await getSession();
+export async function GET(req: NextRequest) {
+  const { searchParams } = new URL(req.url);
+  const forAdmin = searchParams.get("role") === "ADMIN";
+
+  const session = forAdmin
+    ? await getAdminSession()
+    : ((await getAdminSession()) || (await getSession()));
+
   if (!session) return apiUnauthorized();
 
   return apiSuccess({

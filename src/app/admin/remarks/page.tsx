@@ -75,6 +75,10 @@ export default function AdminRemarksPage() {
         if (searchTerm.trim()) params.set("search", searchTerm.trim());
 
         const res = await fetch(`/api/admin/remarks?${params.toString()}`);
+        if (res.status === 401) {
+          window.location.href = "/admin/login";
+          return;
+        }
         const data = await res.json();
         if (data.success) {
           setRemarks(data.data.remarks || []);

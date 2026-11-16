@@ -129,20 +129,25 @@ export default function AdminAttendancePage() {
   }, []);
 
   // Load employee list for dropdowns
-  useEffect(() => {
-    async function loadEmployees() {
-      try {
-        const res = await fetch("/api/admin/employees?limit=200");
-        const json = await res.json();
-        if (json.success) {
-          setEmployees(json.data.employees || []);
-        }
-      } catch {
-        // fail silently for dropdown
+  const loadEmployees = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/employees?limit=100");
+      if (res.status === 401) {
+        window.location.href = "/admin/login";
+        return;
       }
+      const json = await res.json();
+      if (json.success && Array.isArray(json.data?.employees)) {
+        setEmployees(json.data.employees);
+      }
+    } catch {
+      // fail silently for dropdown
     }
-    loadEmployees();
   }, []);
+
+  useEffect(() => {
+    loadEmployees();
+  }, [loadEmployees]);
 
   const fetchAttendance = useCallback(
     async (page = currentPage) => {
@@ -157,11 +162,16 @@ export default function AdminAttendancePage() {
         if (filterStatus) params.set("status", filterStatus);
 
         const res = await fetch(`/api/admin/attendance?${params.toString()}`);
+        if (res.status === 401) {
+          window.location.href = "/admin/login";
+          return;
+        }
         const data = await res.json();
         if (data.success) {
-          setRecords(data.data.attendances || []);
+          const list = data.data.records || data.data.attendances || [];
+          setRecords(list);
           setTotal(data.data.total || 0);
-          setTotalPages(data.data.totalPages || 1);
+          setTotalPages(data.data.totalPages || Math.ceil((data.data.total || 0) / 15) || 1);
         } else {
           toastError(data.error || "Failed to load attendance records");
         }
@@ -277,19 +287,24 @@ export default function AdminAttendancePage() {
           checkIn: checkInIso,
           checkOut: checkOutIso,
           status: addStatus,
-          remark: addRemark.trim() || undefined,
+          remark: addRemark.trim() || null,
           reason: addReason.trim(),
         }),
       });
 
+      if (res.status === 401) {
+        window.location.href = "/admin/login";
+        return;
+      }
+
       const data = await res.json();
       if (data.success) {
-        success("Manual attendance added successfully");
+        success("Attendance record saved successfully");
         setIsAddOpen(false);
         setAddUserId("");
         setAddReason("");
         setAddRemark("");
-        fetchAttendance(1);
+        fetchAttendance(currentPage);
       } else {
         toastError(data.error || "Failed to create attendance record");
       }
@@ -318,7 +333,10 @@ export default function AdminAttendancePage() {
             Refresh
           </Button>
           <Button
-            onClick={() => setIsAddOpen(true)}
+            onClick={() => {
+              loadEmployees();
+              setIsAddOpen(true);
+            }}
             variant="primary"
             size="md"
             icon={<Plus className="w-4 h-4" />}
@@ -586,14 +604,29 @@ export default function AdminAttendancePage() {
       >
         <form onSubmit={handleAddManual} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Employee</label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-sm font-medium text-gray-700">
+                Employee <span className="text-red-500">*</span>
+              </label>
+              {employees.length === 0 && (
+                <button
+                  type="button"
+                  onClick={loadEmployees}
+                  className="text-xs text-indigo-600 hover:underline flex items-center gap-1 cursor-pointer"
+                >
+                  <RefreshCw className="w-3 h-3" /> Refresh list
+                </button>
+              )}
+            </div>
             <select
               required
               value={addUserId}
               onChange={(e) => setAddUserId(e.target.value)}
               className="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"
             >
-              <option value="">Select an employee...</option>
+              <option value="">
+                {employees.length === 0 ? "Loading employees... (click refresh)" : "Select an employee..."}
+              </option>
               {employees.map((emp) => (
                 <option key={emp.id} value={emp.id}>
                   {emp.name} ({emp.employeeCode})

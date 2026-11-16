@@ -101,6 +101,10 @@ export default function AdminEmployeesPage() {
         if (search.trim()) params.set("search", search.trim());
 
         const res = await fetch(`/api/admin/employees?${params.toString()}`);
+        if (res.status === 401) {
+          window.location.href = "/admin/login";
+          return;
+        }
         const data = await res.json();
         if (data.success) {
           setEmployees(data.data.employees || []);
@@ -202,6 +206,11 @@ export default function AdminEmployeesPage() {
         body: JSON.stringify(body),
       });
 
+      if (res.status === 401) {
+        window.location.href = "/admin/login";
+        return;
+      }
+
       const data = await res.json();
       if (data.success) {
         success("User updated successfully");
@@ -229,6 +238,10 @@ export default function AdminEmployeesPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ isActive: !emp.isActive }),
       });
+      if (res.status === 401) {
+        window.location.href = "/admin/login";
+        return;
+      }
       const data = await res.json();
       if (data.success) {
         success(`User ${action}d successfully`);
@@ -251,6 +264,10 @@ export default function AdminEmployeesPage() {
       const res = await fetch(`/api/admin/employees/${emp.id}`, {
         method: "DELETE",
       });
+      if (res.status === 401) {
+        window.location.href = "/admin/login";
+        return;
+      }
       const data = await res.json();
       if (data.success) {
         success("User deleted successfully");

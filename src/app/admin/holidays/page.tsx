@@ -39,6 +39,10 @@ export default function AdminHolidaysPage() {
     try {
       setLoading(true);
       const res = await fetch("/api/admin/holidays");
+      if (res.status === 401) {
+        window.location.href = "/admin/login";
+        return;
+      }
       const data = await res.json();
       if (data.success) {
         setHolidays(data.data.holidays || []);

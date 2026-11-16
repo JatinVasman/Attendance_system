@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { verifyPassword } from "@/lib/password";
-import { createSession, SESSION_COOKIE_NAME } from "@/lib/auth";
+import { createSession, SESSION_COOKIE_NAME, ADMIN_COOKIE_NAME } from "@/lib/auth";
 import { apiSuccess, apiError } from "@/lib/response";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { cookies } from "next/headers";
@@ -52,6 +52,16 @@ export async function POST(req: NextRequest) {
     expires: expiresAt,
     path: "/",
   });
+
+  if (user.role === "ADMIN") {
+    cookieStore.set(ADMIN_COOKIE_NAME, token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      expires: expiresAt,
+      path: "/",
+    });
+  }
 
   return apiSuccess({
     user: {

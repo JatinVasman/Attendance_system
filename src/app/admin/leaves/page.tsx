@@ -85,6 +85,10 @@ export default function AdminLeavesPage() {
         if (filterUser) params.set("userId", filterUser);
 
         const res = await fetch(`/api/admin/leaves?${params.toString()}`);
+        if (res.status === 401) {
+          window.location.href = "/admin/login";
+          return;
+        }
         const data = await res.json();
         if (data.success) {
           setLeaves(data.data.leaves || []);

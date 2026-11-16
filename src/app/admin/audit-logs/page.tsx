@@ -52,6 +52,10 @@ export default function AdminAuditLogsPage() {
         if (filterAction) params.set("action", filterAction);
 
         const res = await fetch(`/api/admin/audit-logs?${params.toString()}`);
+        if (res.status === 401) {
+          window.location.href = "/admin/login";
+          return;
+        }
         const data = await res.json();
         if (data.success) {
           setLogs(data.data.logs || []);

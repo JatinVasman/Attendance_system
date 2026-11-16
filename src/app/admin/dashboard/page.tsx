@@ -88,6 +88,10 @@ export default function AdminDashboardPage() {
       setRefreshing(true);
       setError(null);
       const res = await fetch("/api/admin/dashboard");
+      if (res.status === 401) {
+        window.location.href = "/admin/login";
+        return;
+      }
       const json = await res.json();
       if (json.success) {
         setData(json.data);

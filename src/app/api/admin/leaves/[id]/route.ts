@@ -73,3 +73,11 @@ export async function PATCH(
 
   return apiSuccess({ leave: updated });
 }
+
+// Support PUT alias for frontend compatibility
+export async function PUT(
+  req: NextRequest,
+  ctx: { params: Promise<{ id: string }> }
+) {
+  return PATCH(req, ctx);
+}

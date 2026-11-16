@@ -58,3 +58,38 @@ export async function PATCH(
 
   return apiSuccess({ attendance: updated });
 }
+
+// Support PUT alias for frontend compatibility
+export async function PUT(
+  req: NextRequest,
+  ctx: { params: Promise<{ id: string }> }
+) {
+  return PATCH(req, ctx);
+}
+
+// Support DELETE attendance record
+export async function DELETE(
+  _req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  let session;
+  try {
+    session = await requireAdmin();
+  } catch {
+    return apiUnauthorized();
+  }
+
+  const { id } = await params;
+  const existing = await prisma.attendance.findUnique({ where: { id } });
+  if (!existing) return apiError("Attendance record not found", 404);
+
+  await prisma.attendance.delete({ where: { id } });
+  await logAudit({
+    actorId: session.user.id,
+    action: "DELETE_ATTENDANCE",
+    targetId: id,
+    oldValue: existing,
+  });
+
+  return apiSuccess({ message: "Attendance record deleted successfully" });
+}

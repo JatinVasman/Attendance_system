@@ -7,13 +7,13 @@ import { apiSuccess, apiError, apiUnauthorized } from "@/lib/response";
 import { z } from "zod";
 
 const createSchema = z.object({
-  userId: z.string(),
-  attendanceDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  checkIn: z.string().optional(),
-  checkOut: z.string().optional(),
+  userId: z.string().min(1, "Employee is required"),
+  attendanceDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date format (YYYY-MM-DD)"),
+  checkIn: z.string().nullable().optional(),
+  checkOut: z.string().nullable().optional(),
   status: z.enum(["PRESENT", "ABSENT", "HALF_DAY", "LEAVE", "HOLIDAY", "WEEKLY_OFF", "PENDING_REVIEW"]),
-  remark: z.string().optional(),
-  reason: z.string().min(1),
+  remark: z.string().nullable().optional(),
+  reason: z.string().min(1, "Reason is mandatory for manual entry"),
 });
 
 export async function GET(req: NextRequest) {
@@ -56,7 +56,16 @@ export async function GET(req: NextRequest) {
     duration: r.checkIn && r.checkOut ? calculateDuration(r.checkIn, r.checkOut) : null,
   }));
 
-  return apiSuccess({ records: recordsWithDuration, total, page, limit });
+  const totalPages = Math.ceil(total / limit) || 1;
+
+  return apiSuccess({
+    records: recordsWithDuration,
+    attendances: recordsWithDuration,
+    total,
+    totalPages,
+    page,
+    limit,
+  });
 }
 
 export async function POST(req: NextRequest) {
@@ -71,7 +80,7 @@ export async function POST(req: NextRequest) {
   try {
     body = await req.json();
   } catch {
-    return apiError("Invalid request");
+    return apiError("Invalid request body");
   }
 
   const result = createSchema.safeParse(body);
@@ -82,26 +91,60 @@ export async function POST(req: NextRequest) {
   const existing = await prisma.attendance.findUnique({
     where: { userId_attendanceDate: { userId, attendanceDate } },
   });
-  if (existing) return apiError("Attendance already exists for this employee and date");
 
-  const attendance = await prisma.attendance.create({
-    data: {
-      userId,
-      attendanceDate,
-      checkIn: checkIn ? new Date(checkIn) : null,
-      checkOut: checkOut ? new Date(checkOut) : null,
-      status,
-      remark,
-    },
-  });
+  let attendance;
+  if (existing) {
+    attendance = await prisma.attendance.update({
+      where: { id: existing.id },
+      data: {
+        checkIn: checkIn ? new Date(checkIn) : null,
+        checkOut: checkOut ? new Date(checkOut) : null,
+        status,
+        remark: remark || null,
+        remarkUpdatedAt: remark ? new Date() : undefined,
+      },
+      include: {
+        user: { select: { id: true, employeeCode: true, name: true } },
+      },
+    });
 
-  await logAudit({
-    actorId: session.user.id,
-    action: "CREATE_ATTENDANCE",
-    targetId: attendance.id,
-    newValue: result.data,
-    reason,
-  });
+    await logAudit({
+      actorId: session.user.id,
+      action: "EDIT_ATTENDANCE",
+      targetId: attendance.id,
+      oldValue: {
+        checkIn: existing.checkIn,
+        checkOut: existing.checkOut,
+        status: existing.status,
+        remark: existing.remark,
+      },
+      newValue: result.data,
+      reason,
+    });
+  } else {
+    attendance = await prisma.attendance.create({
+      data: {
+        userId,
+        attendanceDate,
+        checkIn: checkIn ? new Date(checkIn) : null,
+        checkOut: checkOut ? new Date(checkOut) : null,
+        status,
+        remark: remark || null,
+        remarkUpdatedAt: remark ? new Date() : undefined,
+      },
+      include: {
+        user: { select: { id: true, employeeCode: true, name: true } },
+      },
+    });
+
+    await logAudit({
+      actorId: session.user.id,
+      action: "CREATE_ATTENDANCE",
+      targetId: attendance.id,
+      newValue: result.data,
+      reason,
+    });
+  }
 
   return apiSuccess({ attendance }, 201);
 }
