@@ -285,10 +285,12 @@ async function runTestSuite() {
   // -----------------------------------------------------------------------
   suite("1. Authentication & Session Management");
 
-  await test("Admin login with ADMIN001 / Admin@123456 succeeds", async () => {
+  const adminPassword = process.env.ADMIN_INITIAL_PASSWORD || "admin@jain";
+
+  await test(`Admin login with ADMIN001 succeeds`, async () => {
     const res = await adminClient.postJson<{ success: boolean; data: { user: { id: string; role: string; employeeCode: string; name: string } } }>("/api/auth/login", {
       employeeCode: "ADMIN001",
-      password: "Admin@123456",
+      password: adminPassword,
     });
     assertEqual(res.status, 200, "HTTP Status");
     assert(res.body.success, "Response success");
@@ -350,10 +352,10 @@ async function runTestSuite() {
     });
     assert(users.length === 2, "Found both users in database");
     for (const u of users) {
-      assert(u.passwordHash !== "Admin@123456" && u.passwordHash !== "Employee@123", "Password is not plaintext");
+      assert(u.passwordHash !== adminPassword && u.passwordHash !== "Employee@123", "Password is not plaintext");
       assert(u.passwordHash.startsWith("$2a$") || u.passwordHash.startsWith("$2b$"), "Password uses bcrypt salt/hash format");
       const isExpected = u.employeeCode === "ADMIN001"
-        ? await bcrypt.compare("Admin@123456", u.passwordHash)
+        ? await bcrypt.compare(adminPassword, u.passwordHash)
         : await bcrypt.compare("Employee@123", u.passwordHash);
       assert(isExpected, `Hash verifies correctly for ${u.employeeCode}`);
     }

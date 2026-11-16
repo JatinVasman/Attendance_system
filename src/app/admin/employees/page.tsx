@@ -5,13 +5,14 @@ import {
   Search,
   Plus,
   Edit2,
+  Trash2,
   UserX,
   UserCheck,
   Key,
   Copy,
   Check,
   RefreshCw,
-  AlertCircle,
+  Shield,
   Eye,
   EyeOff,
 } from "lucide-react";
@@ -30,7 +31,7 @@ interface Employee {
   isActive: boolean;
   mustChangePassword: boolean;
   createdAt: string;
-  updatedAt: string;
+  updatedAt?: string;
 }
 
 export default function AdminEmployeesPage() {
@@ -47,12 +48,14 @@ export default function AdminEmployeesPage() {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [addName, setAddName] = useState("");
   const [addCode, setAddCode] = useState("");
+  const [addRole, setAddRole] = useState("EMPLOYEE");
   const [addPassword, setAddPassword] = useState("");
   const [addLoading, setAddLoading] = useState(false);
   const [createdCredentials, setCreatedCredentials] = useState<{
     employeeCode: string;
     tempPassword: string;
     name: string;
+    role: string;
   } | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedPass, setCopiedPass] = useState(false);
@@ -61,6 +64,7 @@ export default function AdminEmployeesPage() {
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [editName, setEditName] = useState("");
+  const [editRole, setEditRole] = useState("EMPLOYEE");
   const [editIsActive, setEditIsActive] = useState(true);
   const [editResetPassword, setEditResetPassword] = useState(false);
   const [editNewPassword, setEditNewPassword] = useState("");
@@ -81,6 +85,7 @@ export default function AdminEmployeesPage() {
     setCreatedCredentials(null);
     setAddName("");
     setAddCode("");
+    setAddRole("EMPLOYEE");
     setAddPassword(generateRandomPassword());
     setIsAddOpen(true);
   };
@@ -139,22 +144,24 @@ export default function AdminEmployeesPage() {
           name: addName.trim(),
           employeeCode: addCode.trim() || undefined,
           password: addPassword.trim() || undefined,
+          role: addRole,
         }),
       });
       const data = await res.json();
       if (data.success) {
-        success("Employee created successfully!");
+        success("Account created successfully!");
         setCreatedCredentials({
           employeeCode: data.data.employee.employeeCode,
-          tempPassword: data.data.employee.tempPassword || addPassword,
+          tempPassword: data.data.tempPassword || addPassword,
           name: data.data.employee.name,
+          role: data.data.employee.role,
         });
         fetchEmployees(1, searchTerm);
       } else {
-        toastError(data.error || "Failed to create employee");
+        toastError(data.error || "Failed to create account");
       }
     } catch {
-      toastError("Error creating employee");
+      toastError("Error creating account");
     } finally {
       setAddLoading(false);
     }
@@ -163,6 +170,7 @@ export default function AdminEmployeesPage() {
   const openEditModal = (emp: Employee) => {
     setEditingEmployee(emp);
     setEditName(emp.name);
+    setEditRole(emp.role || "EMPLOYEE");
     setEditIsActive(emp.isActive);
     setEditResetPassword(false);
     setEditNewPassword("");
@@ -178,29 +186,32 @@ export default function AdminEmployeesPage() {
       setEditLoading(true);
       const body: Record<string, unknown> = {
         name: editName.trim(),
+        role: editRole,
         isActive: editIsActive,
       };
 
       if (editResetPassword && editNewPassword.trim()) {
+        body.newPassword = editNewPassword.trim();
         body.password = editNewPassword.trim();
+        body.resetPassword = true;
       }
 
       const res = await fetch(`/api/admin/employees/${editingEmployee.id}`, {
-        method: "PUT",
+        method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
 
       const data = await res.json();
       if (data.success) {
-        success("Employee updated successfully");
+        success("User updated successfully");
         setIsEditOpen(false);
         fetchEmployees(currentPage, searchTerm);
       } else {
-        toastError(data.error || "Failed to update employee");
+        toastError(data.error || "Failed to update user");
       }
     } catch {
-      toastError("Error updating employee");
+      toastError("Error updating user");
     } finally {
       setEditLoading(false);
     }
@@ -214,19 +225,41 @@ export default function AdminEmployeesPage() {
 
     try {
       const res = await fetch(`/api/admin/employees/${emp.id}`, {
-        method: "PUT",
+        method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ isActive: !emp.isActive }),
       });
       const data = await res.json();
       if (data.success) {
-        success(`Employee ${action}d successfully`);
+        success(`User ${action}d successfully`);
         fetchEmployees(currentPage, searchTerm);
       } else {
-        toastError(data.error || `Failed to ${action} employee`);
+        toastError(data.error || `Failed to ${action} user`);
       }
     } catch {
       toastError(`Error updating status`);
+    }
+  };
+
+  const handleDeleteEmployee = async (emp: Employee) => {
+    const confirmText = `Are you sure you want to PERMANENTLY DELETE ${emp.name} (${emp.employeeCode})?\n\nThis will remove their account, attendance history, and sessions. This action CANNOT be undone.`;
+    if (!window.confirm(confirmText)) {
+      return;
+    }
+
+    try {
+      const res = await fetch(`/api/admin/employees/${emp.id}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (data.success) {
+        success("User deleted successfully");
+        fetchEmployees(currentPage, searchTerm);
+      } else {
+        toastError(data.error || "Failed to delete user");
+      }
+    } catch {
+      toastError("Error deleting user");
     }
   };
 
@@ -247,105 +280,111 @@ export default function AdminEmployeesPage() {
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-gray-900">Employees</h1>
-          <p className="text-sm text-gray-500 mt-1">Manage staff accounts, credentials, and access</p>
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900">Employees & Users</h1>
+          <p className="text-sm text-gray-500 mt-1">Manage employee accounts, admin roles, and credentials</p>
         </div>
-        <div className="flex items-center gap-3">
-          <Button
-            onClick={() => fetchEmployees(currentPage, searchTerm)}
-            variant="outline"
-            size="md"
-            icon={<RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />}
-          >
-            Refresh
-          </Button>
-          <Button onClick={openAddModal} variant="primary" size="md" icon={<Plus className="w-4 h-4" />}>
-            Add Employee
-          </Button>
-        </div>
+        <Button onClick={openAddModal} variant="primary" icon={<Plus className="w-4 h-4" />}>
+          Add Account
+        </Button>
       </div>
 
-      {/* Filter & Search Bar */}
-      <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm flex flex-col sm:flex-row gap-3">
-        <form onSubmit={handleSearch} className="flex-1 flex gap-2">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input
-              type="text"
-              placeholder="Search by employee name or code..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
-            />
-          </div>
-          <Button type="submit" variant="secondary" size="md">
-            Search
-          </Button>
-          {searchTerm && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="md"
-              onClick={() => {
-                setSearchTerm("");
-                fetchEmployees(1, "");
-              }}
-            >
-              Clear
-            </Button>
-          )}
+      {/* Filter and Search Bar */}
+      <div className="bg-white p-4 rounded-2xl border border-gray-200/80 shadow-sm flex flex-col sm:flex-row gap-3 items-center justify-between">
+        <form onSubmit={handleSearch} className="w-full sm:w-80 relative">
+          <input
+            type="text"
+            placeholder="Search by name or code..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="w-full pl-9 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all"
+          />
+          <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
         </form>
+
+        <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
+          <span className="text-xs text-gray-500">
+            Total Accounts: <strong className="text-gray-900">{total}</strong>
+          </span>
+          <button
+            onClick={() => fetchEmployees(currentPage, searchTerm)}
+            className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
+            title="Refresh"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+          </button>
+        </div>
       </div>
 
       {/* Employees Table */}
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+      <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-gray-50/75 border-b border-gray-100 text-xs font-semibold uppercase tracking-wider text-gray-500">
-              <tr>
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-gray-100 bg-gray-50/50 text-[11px] font-semibold text-gray-500 uppercase tracking-wider">
                 <th className="px-6 py-3.5">Employee</th>
+                <th className="px-6 py-3.5">Code</th>
                 <th className="px-6 py-3.5">Role</th>
                 <th className="px-6 py-3.5">Status</th>
-                <th className="px-6 py-3.5">Password State</th>
-                <th className="px-6 py-3.5">Joined</th>
+                <th className="px-6 py-3.5">Password Status</th>
+                <th className="px-6 py-3.5">Created Date</th>
                 <th className="px-6 py-3.5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100 text-gray-700">
+            <tbody className="divide-y divide-gray-100 text-sm">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="px-6 py-12 text-center text-gray-400">
-                    <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-indigo-600" />
-                    <p className="text-sm">Loading employees...</p>
+                  <td colSpan={7} className="px-6 py-12 text-center text-gray-400">
+                    <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-indigo-500" />
+                    Loading accounts...
                   </td>
                 </tr>
               ) : employees.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-6 py-12 text-center text-gray-400">
-                    <Users className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-                    <p className="text-sm font-medium text-gray-600">No employees found</p>
+                  <td colSpan={7} className="px-6 py-12 text-center text-gray-400">
+                    <Users className="w-10 h-10 mx-auto mb-2 text-gray-300 stroke-[1.5]" />
+                    <p className="text-base font-medium text-gray-700">No accounts found</p>
                     <p className="text-xs text-gray-400 mt-1">
-                      {searchTerm ? "Try adjusting your search criteria" : "Click 'Add Employee' to register one"}
+                      {searchTerm ? "Try adjusting your search criteria" : "Get started by adding your first employee"}
                     </p>
                   </td>
                 </tr>
               ) : (
                 employees.map((emp) => (
-                  <tr key={emp.id} className="hover:bg-gray-50/80 transition-colors">
+                  <tr key={emp.id} className="hover:bg-gray-50/60 transition-colors">
                     <td className="px-6 py-3.5">
-                      <div className="font-semibold text-gray-900">{emp.name}</div>
-                      <div className="text-xs font-mono text-gray-500">{emp.employeeCode}</div>
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-indigo-500 to-indigo-600 text-white font-medium text-xs flex items-center justify-center flex-shrink-0 shadow-sm">
+                          {emp.name.charAt(0).toUpperCase()}
+                        </div>
+                        <div>
+                          <p className="font-semibold text-gray-900 leading-snug">{emp.name}</p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-6 py-3.5 font-mono text-xs font-medium text-gray-700">
+                      {emp.employeeCode}
                     </td>
                     <td className="px-6 py-3.5">
-                      <Badge status={emp.role} />
+                      <span
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                          emp.role === "ADMIN"
+                            ? "bg-purple-100 text-purple-700 border border-purple-200"
+                            : "bg-blue-50 text-blue-700 border border-blue-200"
+                        }`}
+                      >
+                        {emp.role === "ADMIN" && <Shield className="w-3 h-3" />}
+                        {emp.role === "ADMIN" ? "Admin" : "Employee"}
+                      </span>
                     </td>
                     <td className="px-6 py-3.5">
-                      <Badge status={emp.isActive ? "ACTIVE" : "INACTIVE"} />
+                      <Badge variant={emp.isActive ? "success" : "gray"}>
+                        {emp.isActive ? "Active" : "Inactive"}
+                      </Badge>
                     </td>
-                    <td className="px-6 py-3.5 text-xs text-gray-500">
+                    <td className="px-6 py-3.5 text-xs">
                       {emp.mustChangePassword ? (
-                        <span className="inline-flex items-center text-amber-600 gap-1 font-medium">
-                          <Key className="w-3.5 h-3.5" /> Must reset
+                        <span className="text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
+                          Temporary
                         </span>
                       ) : (
                         <span className="text-gray-400">Normal</span>
@@ -358,10 +397,10 @@ export default function AdminEmployeesPage() {
                         year: "numeric",
                       })}
                     </td>
-                    <td className="px-6 py-3.5 text-right space-x-2">
+                    <td className="px-6 py-3.5 text-right space-x-1">
                       <button
                         onClick={() => openEditModal(emp)}
-                        className="p-1.5 text-gray-500 hover:text-indigo-600 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
+                        className="p-1.5 text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer"
                         title="Edit employee"
                       >
                         <Edit2 className="w-4 h-4" />
@@ -370,12 +409,19 @@ export default function AdminEmployeesPage() {
                         onClick={() => handleToggleActive(emp)}
                         className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
                           emp.isActive
-                            ? "text-gray-500 hover:text-red-600 hover:bg-red-50"
+                            ? "text-gray-500 hover:text-amber-600 hover:bg-amber-50"
                             : "text-gray-500 hover:text-green-600 hover:bg-green-50"
                         }`}
                         title={emp.isActive ? "Deactivate" : "Activate"}
                       >
                         {emp.isActive ? <UserX className="w-4 h-4" /> : <UserCheck className="w-4 h-4" />}
+                      </button>
+                      <button
+                        onClick={() => handleDeleteEmployee(emp)}
+                        className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                        title="Delete employee permanently"
+                      >
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     </td>
                   </tr>
@@ -400,27 +446,31 @@ export default function AdminEmployeesPage() {
         onClose={() => {
           if (!addLoading) setIsAddOpen(false);
         }}
-        title={createdCredentials ? "Employee Created!" : "Add New Employee"}
+        title={createdCredentials ? "Account Created!" : "Add New Account"}
         size="md"
       >
         {createdCredentials ? (
           <div className="space-y-5">
             <div className="p-4 bg-green-50 border border-green-200 rounded-xl text-green-900 text-sm">
-              <p className="font-semibold mb-1">Employee successfully registered!</p>
+              <p className="font-semibold mb-1">Account successfully registered!</p>
               <p className="text-xs text-green-700">
-                Please copy these credentials and share them with the employee. They will be prompted to change
-                their password upon their first login.
+                Please copy these credentials and share them securely with the user.
               </p>
             </div>
 
             <div className="space-y-3 bg-gray-50 p-4 rounded-xl border border-gray-200">
               <div>
-                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Employee Name</label>
+                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Full Name</label>
                 <p className="text-sm font-medium text-gray-900 mt-0.5">{createdCredentials.name}</p>
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Employee Code</label>
+                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Role</label>
+                <p className="text-sm font-semibold text-indigo-700 mt-0.5">{createdCredentials.role}</p>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Employee Code / ID</label>
                 <div className="flex items-center justify-between mt-0.5 bg-white p-2.5 rounded-lg border border-gray-200">
                   <span className="font-mono text-sm font-bold text-gray-900">{createdCredentials.employeeCode}</span>
                   <button
@@ -472,6 +522,18 @@ export default function AdminEmployeesPage() {
             />
 
             <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Role</label>
+              <select
+                value={addRole}
+                onChange={(e) => setAddRole(e.target.value)}
+                className="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
+              >
+                <option value="EMPLOYEE">Employee</option>
+                <option value="ADMIN">Administrator (Admin)</option>
+              </select>
+            </div>
+
+            <div>
               <label className="block text-sm font-medium text-gray-700 mb-1.5">
                 Employee Code <span className="text-xs text-gray-400 font-normal">(Leave blank to auto-generate)</span>
               </label>
@@ -510,7 +572,7 @@ export default function AdminEmployeesPage() {
                 Cancel
               </Button>
               <Button type="submit" variant="primary" loading={addLoading}>
-                Create Employee
+                Create Account
               </Button>
             </div>
           </form>
@@ -523,7 +585,7 @@ export default function AdminEmployeesPage() {
         onClose={() => {
           if (!editLoading) setIsEditOpen(false);
         }}
-        title={`Edit Employee - ${editingEmployee?.employeeCode}`}
+        title={`Edit User - ${editingEmployee?.employeeCode}`}
         size="md"
       >
         <form onSubmit={handleUpdateEmployee} className="space-y-4">
@@ -534,10 +596,25 @@ export default function AdminEmployeesPage() {
             onChange={(e) => setEditName(e.target.value)}
           />
 
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1.5">Role / Privileges</label>
+            <select
+              value={editRole}
+              onChange={(e) => setEditRole(e.target.value)}
+              className="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
+            >
+              <option value="EMPLOYEE">Employee</option>
+              <option value="ADMIN">Administrator (Admin)</option>
+            </select>
+            <p className="text-xs text-gray-500 mt-1">
+              Admins have full dashboard, leave review, report, and system management access.
+            </p>
+          </div>
+
           <div className="flex items-center justify-between p-3.5 bg-gray-50 rounded-xl border border-gray-200">
             <div>
               <p className="text-sm font-medium text-gray-900">Account Active</p>
-              <p className="text-xs text-gray-500">Allow employee to sign in and record attendance</p>
+              <p className="text-xs text-gray-500">Allow user to sign in and use the portal</p>
             </div>
             <label className="relative inline-flex items-center cursor-pointer">
               <input
@@ -565,14 +642,14 @@ export default function AdminEmployeesPage() {
                 }}
                 className="text-xs text-indigo-600 font-medium hover:underline cursor-pointer"
               >
-                {editResetPassword ? "Cancel Reset" : "Set New Password"}
+                {editResetPassword ? "Cancel Password Reset" : "Set New Password"}
               </button>
             </div>
 
             {editResetPassword && (
               <div className="space-y-2 mt-2 bg-indigo-50/50 p-3.5 rounded-xl border border-indigo-100">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-indigo-900">New Temporary Password</span>
+                  <span className="text-xs font-medium text-indigo-900">New Password</span>
                   <button
                     type="button"
                     onClick={() => setEditNewPassword(generateRandomPassword())}
@@ -586,8 +663,8 @@ export default function AdminEmployeesPage() {
                     type={showEditPass ? "text" : "password"}
                     value={editNewPassword}
                     onChange={(e) => setEditNewPassword(e.target.value)}
-                    placeholder="Enter new password"
-                    className="w-full px-3.5 py-2 border border-gray-300 rounded-lg text-sm font-mono pr-10 focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                    placeholder="Enter new password (min 6 chars)"
+                    className="w-full px-3.5 py-2 border border-gray-300 rounded-lg text-sm font-mono pr-10 focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-white"
                   />
                   <button
                     type="button"
@@ -597,9 +674,6 @@ export default function AdminEmployeesPage() {
                     {showEditPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
-                <p className="text-xs text-indigo-700">
-                  Employee will be required to change this upon next login.
-                </p>
               </div>
             )}
           </div>
