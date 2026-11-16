@@ -8,6 +8,11 @@ const globalForPrisma = globalThis as unknown as {
 };
 
 function createPrismaClient(): PrismaClient {
+  // Guarantee DATABASE_URL is set to file: protocol to satisfy Prisma engine validation
+  if (!process.env.DATABASE_URL || !process.env.DATABASE_URL.startsWith("file:")) {
+    process.env.DATABASE_URL = "file:./prisma/dev.db";
+  }
+
   const isExplicitLocal = process.env.TARGET_DB === "local" || process.env.NODE_ENV === "test";
   const isTurso =
     !isExplicitLocal &&
