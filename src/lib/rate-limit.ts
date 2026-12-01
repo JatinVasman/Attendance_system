@@ -1,18 +1,25 @@
-const rateLimitMap = new Map<string, { count: number; resetTime: number }>();
+/**
+ * Fixed-window limiter held in memory, so counts are per server instance. On serverless
+ * hosting it slows attackers down rather than enforcing a global limit.
+ */
+const windows = new Map<string, { count: number; resetsAt: number }>();
+const MAX_KEYS = 10_000;
 
-export function checkRateLimit(key: string, maxRequests = 5, windowMs = 60000): boolean {
+export function hitRateLimit(key: string, max: number, windowMs: number): boolean {
   const now = Date.now();
-  const record = rateLimitMap.get(key);
-
-  if (!record || now > record.resetTime) {
-    rateLimitMap.set(key, { count: 1, resetTime: now + windowMs });
-    return true;
+  if (windows.size > MAX_KEYS) {
+    for (const [k, w] of windows) if (w.resetsAt <= now) windows.delete(k);
   }
 
-  if (record.count >= maxRequests) {
+  const current = windows.get(key);
+  if (!current || current.resetsAt <= now) {
+    windows.set(key, { count: 1, resetsAt: now + windowMs });
     return false;
   }
+  current.count += 1;
+  return current.count > max;
+}
 
-  record.count++;
-  return true;
+export function clearRateLimit(key: string) {
+  windows.delete(key);
 }

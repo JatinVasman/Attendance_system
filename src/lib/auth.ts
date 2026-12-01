@@ -1,97 +1,89 @@
+import crypto from "crypto";
 import { cookies } from "next/headers";
 import { prisma } from "./db";
-import { createId } from "@paralleldrive/cuid2";
-import crypto from "crypto";
+import { HttpError } from "./http";
 
-export const SESSION_COOKIE_NAME = "session_token";
-export const ADMIN_COOKIE_NAME = "admin_session_token";
-export const SESSION_DURATION_DAYS = 7;
+/**
+ * Each portal has its own cookie, so an admin and an employee can be signed in side by side
+ * in one browser without either session leaking into the other portal.
+ */
+export type Portal = "employee" | "admin";
+export const COOKIE_NAMES: Record<Portal, string> = {
+  employee: "session_token",
+  admin: "admin_session_token",
+};
+const PORTAL_ROLE: Record<Portal, string> = { employee: "EMPLOYEE", admin: "ADMIN" };
+const SESSION_DAYS = 7;
+
+export const portalForRole = (role: string): Portal => (role === "ADMIN" ? "admin" : "employee");
 
 export function hashToken(token: string): string {
   return crypto.createHash("sha256").update(token).digest("hex");
 }
 
-export async function createSession(userId: string) {
-  const token = createId() + createId();
-  const tokenHash = hashToken(token);
-  const expiresAt = new Date(Date.now() + SESSION_DURATION_DAYS * 24 * 60 * 60 * 1000);
+export async function startSession(user: { id: string; role: string }) {
+  const token = crypto.randomBytes(32).toString("base64url");
+  const now = Date.now();
+  const expiresAt = new Date(now + SESSION_DAYS * 86_400_000);
 
-  await prisma.session.create({
-    data: { userId, tokenHash, expiresAt },
+  await prisma.session.deleteMany({ where: { expiresAt: { lt: new Date(now) } } });
+  await prisma.session.create({ data: { userId: user.id, tokenHash: hashToken(token), expiresAt } });
+
+  (await cookies()).set(COOKIE_NAMES[portalForRole(user.role)], token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    expires: expiresAt,
+    path: "/",
   });
-
-  return { token, expiresAt };
 }
 
-export async function getSession() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value || cookieStore.get(ADMIN_COOKIE_NAME)?.value;
+export async function endSession(portal: Portal) {
+  const store = await cookies();
+  const token = store.get(COOKIE_NAMES[portal])?.value;
+  if (token) await prisma.session.deleteMany({ where: { tokenHash: hashToken(token) } });
+  store.delete(COOKIE_NAMES[portal]);
+}
+
+/** The signed-in session for a portal, or null. Never falls back to the other portal's cookie. */
+export async function getSession(portal: Portal) {
+  const token = (await cookies()).get(COOKIE_NAMES[portal])?.value;
   if (!token) return null;
 
-  const tokenHash = hashToken(token);
   const session = await prisma.session.findUnique({
-    where: { tokenHash },
+    where: { tokenHash: hashToken(token) },
     include: { user: true },
   });
-
-  if (!session) return null;
-  if (session.expiresAt < new Date()) {
-    await prisma.session.delete({ where: { id: session.id } }).catch(() => {});
-    return null;
-  }
-  if (!session.user.isActive) return null;
-
+  if (!session || session.expiresAt <= new Date()) return null;
+  if (!session.user.isActive || session.user.role !== PORTAL_ROLE[portal]) return null;
   return session;
 }
 
-export async function getAdminSession() {
-  const cookieStore = await cookies();
-  // 1. Check ADMIN_COOKIE_NAME first
-  const adminToken = cookieStore.get(ADMIN_COOKIE_NAME)?.value;
-  if (adminToken) {
-    const adminHash = hashToken(adminToken);
-    const session = await prisma.session.findUnique({
-      where: { tokenHash: adminHash },
-      include: { user: true },
-    });
-    if (session && session.expiresAt >= new Date() && session.user.role === "ADMIN" && session.user.isActive) {
-      return session;
-    }
-  }
-
-  // 2. Fall back to standard SESSION_COOKIE_NAME if it belongs to an ADMIN
-  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  if (token) {
-    const tokenHash = hashToken(token);
-    const session = await prisma.session.findUnique({
-      where: { tokenHash },
-      include: { user: true },
-    });
-    if (session && session.expiresAt >= new Date() && session.user.role === "ADMIN" && session.user.isActive) {
-      return session;
-    }
-  }
-
-  return null;
+interface RequireOptions {
+  /** Only the profile and change-password endpoints should set this. */
+  allowTemporaryPassword?: boolean;
 }
 
-export async function requireAuth() {
-  const session = await getSession();
-  if (!session) {
-    throw new Error("UNAUTHORIZED");
+async function requirePortal(portal: Portal, options: RequireOptions) {
+  const session = await getSession(portal);
+  if (!session) throw new HttpError(401, "Please sign in to continue");
+  if (session.user.mustChangePassword && !options.allowTemporaryPassword) {
+    throw new HttpError(403, "Change your temporary password to continue", "PASSWORD_CHANGE_REQUIRED");
   }
   return session;
 }
 
-export async function requireAdmin() {
-  const session = await getAdminSession();
-  if (!session || session.user.role !== "ADMIN" || !session.user.isActive) {
-    throw new Error("FORBIDDEN");
-  }
-  return session;
-}
+export const requireEmployee = (options: RequireOptions = {}) => requirePortal("employee", options);
+export const requireAdmin = (options: RequireOptions = {}) => requirePortal("admin", options);
 
-export async function deleteSession(token: string) {
-  const tokenHash = hashToken(token);
-  await prisma.session.deleteMany({ where: { tokenHash } }).catch(() => {});
+export function publicUser(user: {
+  id: string;
+  employeeCode: string;
+  name: string;
+  role: string;
+  mustChangePassword: boolean;
+}) {
+  const { id, employeeCode, name, role, mustChangePassword } = user;
+  return { id, employeeCode, name, role, mustChangePassword };
 }
+export type PublicUser = ReturnType<typeof publicUser>;

@@ -1,11 +1,120 @@
 @import "tailwindcss";
 
+/* Every colour in the app comes from these tokens; dark mode only swaps their values. */
 :root {
-  --background: #f9fafb;
-  --foreground: #111827;
+  color-scheme: light;
+  --canvas: #f5f6f8;
+  --surface: #ffffff;
+  --sunken: #f1f3f6;
+  --line: #e2e5ea;
+  --line-strong: #c9ced6;
+  --ink: #14181f;
+  --muted: #545c69;
+  --faint: #6d7583;
+  --brand: #4338ca;
+  --brand-solid: #4f46e5;
+  --brand-hover: #4338ca;
+  --brand-soft: #eef0ff;
+  --ok: #067647;
+  --ok-soft: #e7f6ee;
+  --warn: #93540a;
+  --warn-soft: #fdf3e1;
+  --bad: #b42318;
+  --bad-solid: #d92d20;
+  --bad-soft: #fdecea;
+  --info: #175cd3;
+  --info-soft: #e8f1fe;
+  --holiday: #7a2fb5;
+  --holiday-soft: #f5ebfc;
+  --chart: #4f46e5;
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --canvas: #0e1117;
+    --surface: #161a22;
+    --sunken: #1d222c;
+    --line: #2a303c;
+    --line-strong: #414957;
+    --ink: #eceff4;
+    --muted: #a9b2c0;
+    --faint: #8b94a3;
+    --brand: #a5b0ff;
+    --brand-solid: #5850ec;
+    --brand-hover: #6a63f5;
+    --brand-soft: #23264a;
+    --ok: #6fd6a3;
+    --ok-soft: #12301f;
+    --warn: #f0bf6a;
+    --warn-soft: #35270f;
+    --bad: #ff9c92;
+    --bad-solid: #d13c31;
+    --bad-soft: #3b1a18;
+    --info: #8fbcff;
+    --info-soft: #15294a;
+    --holiday: #d3a6f5;
+    --holiday-soft: #301c42;
+    --chart: #7c83ff;
+  }
+}
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-brand: var(--brand);
+  --color-brand-solid: var(--brand-solid);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-soft: var(--brand-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-solid: var(--bad-solid);
+  --color-bad-soft: var(--bad-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-holiday: var(--holiday);
+  --color-holiday-soft: var(--holiday-soft);
+  --color-chart: var(--chart);
+}
+
+@layer base {
+  body {
+    background: var(--canvas);
+    color: var(--ink);
+  }
+
+  button:not(:disabled),
+  summary,
+  select {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--brand-solid);
+    outline-offset: 2px;
+  }
+
+  dialog::backdrop {
+    background: rgb(10 13 18 / 0.55);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

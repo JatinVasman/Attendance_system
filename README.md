@@ -1,347 +1,121 @@
-# Office Attendance & Work Management System
+# Office Attendance
 
-A production-ready, lightweight, modern web application for office attendance and work-hours management designed for small to medium organizations.
+Attendance, daily work remarks, leave and reports for a small or medium office. Employees and
+administrators each get their own portal. All dates and times are Indian Standard Time.
 
-Built with **Next.js 16 (App Router)**, **React 19**, **TypeScript**, **Tailwind CSS**, **Prisma ORM**, and **Turso / libSQL**.
+Built with Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, Prisma 5 and
+Turso / SQLite.
 
----
+## Run it locally
 
-## 🌟 Key Highlights & Business Requirements
+Requires Node.js 20 or newer.
 
-- **No Google / Gmail Dependency**: Custom secure Employee ID & Password authentication. No OAuth or external email accounts required.
-- **Strict Role-Based Access Control**: Fully isolated **ADMIN** and **EMPLOYEE** portals with server-side authorization on every route and API endpoint.
-- **Centralized Database**: Uses Prisma with hosted Turso SQLite / libSQL. Serverless-ready; no reliance on ephemeral local disks in production.
-- **Asia/Kolkata (IST) Timezone**: All calendar dates, check-ins, check-outs, and deadlines operate in Indian Standard Time (`Asia/Kolkata`, UTC+5:30) while storing accurate UTC timestamps in the database.
-- **Genuine Reports & Exports**: Generates both standard CSV and genuine **binary Microsoft Excel (.xlsx)** workbooks with proper MIME types.
-- **Audit Trails**: Every sensitive administrative correction (attendance modifications, employee status updates, leave decisions) logs old values, new values, timestamp, and mandatory reasons.
-
----
-
-## 🏗️ Architecture & Technology Stack
-
-| Layer | Technology | Details |
-|---|---|---|
-| **Frontend** | Next.js 16 (App Router), React 19, TypeScript | Linear/Vercel-inspired SaaS aesthetic, responsive design, Lucide icons |
-| **Styling** | Tailwind CSS | Clean white cards, soft shadows, semantic status badges, responsive drawer navigation |
-| **Backend** | Next.js Route Handlers | Server-side validation with Zod, secure HTTP-only cookies, SameSite protection |
-| **Database** | Turso (libSQL) / SQLite + Prisma ORM | Normalized schema with foreign keys, indexes, and unique constraints |
-| **Authentication** | Custom Sessions | Argon2 / bcrypt password hashing, database-backed sessions with SHA-256 token hashing |
-| **Reporting** | SheetJS (xlsx) | Real XLSX binary generation and standard CSV exports |
-| **Timezone** | date-fns & date-fns-tz | Accurate IST conversion and elapsed-time calculations |
-
----
-
-## 👥 User Roles & Portals
-
-### 1. Employee Portal (`/login` & `/dashboard`)
-- **Credentials**: Employee ID (e.g. `EMP001`) and Password.
-- **Today's Status**: Live indicator (`NOT CHECKED IN`, `CURRENTLY WORKING`, `CHECKED OUT`).
-- **Clock In / Clock Out**:
-  - Exactly one check-in and one check-out per IST calendar day.
-  - Real-time client-side elapsed duration ticking counter.
-  - Server timestamps are the absolute source of truth.
-- **Daily Work Remark**: Submit daily work summary before the configurable deadline (default 9:00 PM IST) with real-time character count.
-- **Attendance Calendar**: Monthly interactive calendar with color-coded status badges and detailed date inspection.
-- **Leave Applications**: Apply for leave (Casual, Sick, Unpaid, Half-Day, Other), view pending status, review admin comments, or cancel pending requests.
-- **My Reports**: Monthly work hour summaries, 8-hour target indicator, and variance tracking.
-- **Profile & Security**: Profile details, mandatory password change banner, and self-service password update.
-
-### 2. Admin Portal (`/admin/login` & `/admin/dashboard`)
-- **Credentials**: Admin ID (`ADMIN001`) and Password.
-- **Overview Dashboard**: Total headcount, present today, currently active, on leave, and pending leave counts.
-- **Employee Management**:
-  - Create employees with auto-generated sequential codes (`EMP001`, `EMP002`, `EMP003`...).
-  - Auto-generate secure temporary passwords with one-click copy.
-  - Activate, deactivate, edit names, or reset credentials.
-- **Attendance Management**:
-  - Filter by date, employee, and status (`PRESENT`, `ABSENT`, `HALF_DAY`, `LEAVE`, `HOLIDAY`, `WEEKLY_OFF`).
-  - Add manual attendance or correct missed check-ins/check-outs with a **mandatory reason**.
-- **Leave Approvals**: Approve or reject leave requests with administrative feedback; approving auto-marks relevant attendance calendar dates as `LEAVE`.
-- **Work Remarks Viewer**: Search and audit daily summaries submitted by employees.
-- **Reports & Exports**: Filter by daily, monthly, or employee range and export to **CSV** or genuine **XLSX**.
-- **Holiday Calendar**: Configure official company public holidays.
-- **Audit Trails**: Full read-only activity trail showing actor, action, target, reason, and before/after values.
-- **Office Settings**: Configure office hours, shift start/end, late threshold, weekly off day, and remark cutoff deadline.
-
----
-
-## 🗄️ Database Schema Overview
-
-```
-User (id, employeeCode [UNIQUE], name, passwordHash, role, isActive, mustChangePassword)
-  ├── Attendance (id, userId, attendanceDate, checkIn, checkOut, status, remark, remarkUpdatedAt)
-  │     [UNIQUE: userId + attendanceDate]
-  ├── Session (id, userId, tokenHash [UNIQUE], expiresAt)
-  ├── LeaveRequest (id, userId, startDate, endDate, leaveType, reason, status, reviewedById, reviewedAt, adminComment)
-  └── AuditLog (id, actorId, action, targetId, oldValue, newValue, reason)
-
-Holiday (id, date [UNIQUE], name, type)
-Setting (id, key [UNIQUE], value)
-```
-
----
-
-## 🚀 Getting Started Locally
-
-### 1. Prerequisites
-- Node.js 18+ or 20+
-- npm or pnpm
-
-### 2. Installation
 ```bash
-git clone <repo-url>
-cd Attendence_system
 npm install
+cp .env.example .env        # set ADMIN_INITIAL_PASSWORD (8+ characters)
+npm run db:push             # create prisma/dev.db
+npm run seed:admin:local    # create ADMIN001
+npm run seed:test           # optional: EMP001 and EMP002, password Employee@123
+npm run dev:local
 ```
 
-### 3. Environment Variables
-Create `.env` based on `.env.example`:
-```env
-DATABASE_URL="file:./prisma/dev.db"
-TURSO_DATABASE_URL="libsql://your-db-name.turso.io"
-TURSO_AUTH_TOKEN="your-turso-auth-token"
-SESSION_SECRET="change-this-to-a-random-32-char-string-in-production"
-ADMIN_INITIAL_PASSWORD="Admin@123456"
-NEXT_PUBLIC_APP_NAME="Office Attendance System"
-NODE_ENV="development"
-```
+- Employees: <http://localhost:3000/login>
+- Administrators: <http://localhost:3000/admin/login>
 
-### 4. Database Setup & Seeding
-```bash
-# Push schema and create SQLite dev database
-npm run db:push
+> `npm run dev` uses the Turso database whenever `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` are
+> set in `.env`. Use `npm run dev:local` to be certain you are working on the local file.
 
-# Seed initial Administrator account (ADMIN001 / Admin@123456)
-npm run seed:admin
+## What it does
 
-# Seed sample test employees (EMP001 & EMP002 / Employee@123)
-npm run seed:test
-```
+**Employees** check in and out, write a daily remark before a deadline, request leave, record a daily
+travel expense and extra hours worked outside the shift, and see their own calendar, hours and lateness.
 
-### 5. Run Automated Test Suite
-Run the 36 automated tests covering all 9 requirement domains:
-```bash
-npx tsx scripts/test-system.ts
-```
+**Administrators** see who is in, late, on leave or missing; correct attendance (a reason is
+required); approve, reject or revoke leave; see travel expenses; manage accounts and holidays; export CSV and Excel; and
+read the audit log.
 
-### 6. Start Development Server
-```bash
-npm run dev
-```
-- Employee Login: [http://localhost:3000/login](http://localhost:3000/login)
-- Admin Login: [http://localhost:3000/admin/login](http://localhost:3000/admin/login)
+### Attendance rules
 
----
+All rules live in [`src/lib/policy.ts`](src/lib/policy.ts) and are configured on the Settings page.
 
-## 🛡️ Default Test Accounts
+| Situation | Result |
+|---|---|
+| Shift of at least the full-day hours (default 7) | Present |
+| Shift of at least the half-day hours (default 4) | Half day |
+| Anything shorter | Needs review, for an admin to decide |
+| Check-in later than opening time plus grace period (default 15 min) | Late |
+| Past working day with no record | Absent |
+| Weekly off day or public holiday with no record | Weekly off / Holiday |
+| Day before the account was created | Not counted |
+| No check-out after 16 hours | Missing check-out, for an admin to correct |
 
-| Role | Portal URL | ID / Username | Password |
-|---|---|---|---|
-| **Administrator** | `/admin/login` | `ADMIN001` | `Admin@123456` |
-| **Employee 1** | `/login` | `EMP001` | `Employee@123` |
-| **Employee 2** | `/login` | `EMP002` | `Employee@123` |
+- "Set status from hours worked" can be switched off, so that every completed shift is Present.
+- A shift that crosses midnight belongs to the day it started and can be checked out the next day.
+- Absences, weekly offs and holidays are worked out when shown, not stored. Changing a holiday or a
+  setting therefore also changes how past days are reported.
+- Approving leave marks working days only and never overwrites a day that was worked. Revoking it
+  restores the days.
 
-*(Change passwords immediately in production or upon first login).*
+In the monthly totals report, **Working Days** are the month's days without weekly offs, public holidays
+and days before joining. Leave days stay in, as do days still to come. **Days Worked** counts a half day
+as 0.5, and can exceed Working Days when someone works on an off day.
 
----
+## Commands
 
-## ☁️ Turso Hosted Database Setup
+| Command | Purpose |
+|---|---|
+| `npm run dev` / `npm run dev:local` | Development server (Turso if configured / always the local file) |
+| `npm run build`, `npm start` | Production build and server |
+| `npm test` | Unit tests, build, then API tests |
+| `npm run test:unit` | Rules, dates, exports and redaction |
+| `npm run test:api` | API tests; needs a build |
+| `npm run lint`, `npm run typecheck` | Static checks |
+| `npm run db:push`, `db:migrate`, `db:studio` | Prisma on the local file |
+| `npm run db:push:turso`, `db:verify` | Apply the schema to Turso, and check the connection |
+| `npm run seed:admin` | Create the first admin in the configured database |
+| `npm run db:redact-audit` | Find passwords that older versions left in the audit log |
 
-Vercel's serverless environment uses an ephemeral read-only filesystem, so SQLite files stored on disk will not persist across requests. **Turso** provides hosted libSQL (SQLite-compatible) distributed at the edge.
+API tests run the built app against a temporary database file that is deleted afterwards. They cannot
+reach your development or Turso database.
 
-### Step 1: Create Turso Database
-1. Install Turso CLI:
-   ```bash
-   curl -sSfL https://get.tur.so/install.sh | bash
-   ```
-2. Log in and create database:
-   ```bash
-   turso auth signup # or turso auth login
-   turso db create office-attendance-db
-   ```
-3. Get the database URL:
-   ```bash
-   turso db show office-attendance-db --url
-   # Output: libsql://office-attendance-db-[username].turso.io
-   ```
-4. Create an authentication token:
-   ```bash
-   turso db tokens create office-attendance-db
-   # Output: eyJhbGciOi... (keep this private)
-   ```
+## Deploy to Vercel with Turso
 
-### Step 2: Apply Schema to Turso Cloud
-Run the dedicated schema synchronization script:
-```bash
-npm run db:push:turso
-```
-This applies the complete SQL DDL schema (all 7 tables, relations, and 13 indexes) directly to your Turso cloud database in a controlled, idempotent manner.
+1. Create a database: `turso db create office-attendance`, then `turso db show office-attendance --url`
+   and `turso db tokens create office-attendance`.
+2. Put the URL and token in `.env`, then run `npm run db:push:turso` and `npm run seed:admin`.
+3. Import the repository in Vercel and set `DATABASE_URL` (`file:./prisma/dev.db`, which Prisma
+   requires but does not use), `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` and `NEXT_PUBLIC_APP_NAME`.
 
-### Step 3: Verify Turso Connection
-```bash
-npm run db:verify
-```
-Verifies raw LibSQL client connection and Prisma LibSQL adapter query execution against Turso.
+Back up with `turso db shell office-attendance .dump > backup.sql`.
 
-### Step 4: Seed Production Administrator
-```bash
-npm run seed:admin
-```
-Creates the initial `ADMIN001` administrator account in Turso (if one does not already exist) using the password configured in `ADMIN_INITIAL_PASSWORD`.
+## Security
 
----
+- Passwords are hashed with bcrypt (cost 12). Accounts made or reset by an admin get a temporary
+  password, and the API refuses everything else until it is replaced.
+- Session tokens are random, stored only as SHA-256 hashes, and kept in HttpOnly cookies. The two
+  portals use separate cookies. Changing a password, resetting one, changing a role or deactivating an
+  account signs out the affected sessions.
+- Every page and API route checks the session on the server. Writes from another origin are refused.
+- Sign-in is rate limited per address and per account. Counters are kept in memory, so on serverless
+  hosting they apply per instance; add a shared store if you need a strict limit.
+- CSV cells are escaped so that employee-written text cannot run as a spreadsheet formula.
+- Audit entries never contain credentials and cannot be deleted from the app.
 
-## 💾 Database Backups & Reliability Strategy
-
-### 1. Manual Backup with Turso CLI
-Turso databases can be dumped directly to a local SQL file:
-```bash
-turso db shell office-attendance-db .dump > backup_$(date +%Y%m%d_%H%M%S).sql
-```
-
-### 2. Point-in-Time Recovery / Restore
-To restore from a backup:
-```bash
-# Create a fresh database
-turso db create office-attendance-restored
-
-# Restore the dump into the new database
-turso db shell office-attendance-restored < backup_YYYYMMDD_HHMMSS.sql
-
-# Verify integrity
-turso db shell office-attendance-restored "SELECT count(*) FROM users;"
-```
-
-### 3. Automated Backup Pipeline (Recommended for Production)
-Set up a scheduled GitHub Action or cron job running daily:
-```yaml
-name: Daily Database Backup
-on:
-  schedule:
-    - cron: '0 2 * * *' # Every day at 2:00 AM UTC (7:30 AM IST)
-jobs:
-  backup:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install Turso
-        run: curl -sSfL https://get.tur.so/install.sh | bash
-      - name: Dump Database
-        run: |
-          turso db shell office-attendance-db .dump > backup.sql
-        env:
-          TURSO_API_TOKEN: ${{ secrets.TURSO_API_TOKEN }}
-      - name: Upload to Secure S3 / Storage
-        # Encrypt and upload backup.sql to private storage
-```
-
----
-
-## 🚀 Vercel Production Deployment
-
-### Step 1: Push Code to GitHub
-```bash
-git add .
-git commit -m "feat: complete office attendance management system"
-git branch -M main
-git remote add origin <your-github-repo-url>
-git push -u origin main
-```
-
-### Step 2: Import into Vercel
-1. Go to [Vercel Dashboard](https://vercel.com/dashboard) and click **Add New > Project**.
-2. Select your GitHub repository.
-3. In **Environment Variables**, configure:
-   - `DATABASE_URL`: `file:./prisma/dev.db`
-   - `TURSO_DATABASE_URL`: `libsql://your-turso-db.turso.io`
-   - `TURSO_AUTH_TOKEN`: `your-turso-auth-token`
-   - `SESSION_SECRET`: `secure-random-32-character-secret`
-   - `ADMIN_INITIAL_PASSWORD`: `YourStrongAdminPassword`
-   - `NEXT_PUBLIC_APP_NAME`: `Office Attendance System`
-   - `NODE_ENV`: `production`
-
-> **Note**: `DATABASE_URL="file:./prisma/dev.db"` fulfills Prisma's schema validation for the SQLite engine, while `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` instruct the `@prisma/adapter-libsql` driver adapter in `src/lib/db.ts` to execute all runtime queries directly on your Turso cloud database.
-
-### Step 3: Configure Build Command
-- Framework Preset: **Next.js**
-- Build Command: `prisma generate && next build`
-- Output Directory: `.next`
-
-### Step 4: Run Initial Seed in Production
-Before or right after deploying, run the seed script locally pointing to Turso:
-```bash
-npm run seed:admin
-```
-*(Idempotent: will create the `ADMIN001` account if it does not already exist, and will preserve existing credentials if it does).*
-
----
-
-## 🔒 Security & Data Integrity Measures
-
-1. **Password Hashing**: Bcrypt with work factor 12. No plaintext passwords stored.
-2. **Session Security**:
-   - HTTP-only cookies (`session_token`) with `SameSite=Lax` and `Secure=true` in production.
-   - Raw tokens are never stored in the database; only SHA-256 hashes (`tokenHash`) are retained.
-   - Immediate session revocation on logout.
-3. **Strict Authorization**: Middleware and Route Handlers independently verify roles (`ADMIN` vs `EMPLOYEE`).
-4. **Data Isolation**: Employee queries are scoped strictly to `session.user.id`. IDOR-proof: employees cannot view, modify, or delete another employee's records.
-5. **No Client Timestamp Trust**: All check-in and check-out timestamps are created strictly by the server using synchronized system time.
-6. **Concurrent Check-in Safeguards**: Unique constraint on `[userId, attendanceDate]` combined with atomic database upserts prevents race conditions.
-
----
-
-## 🧪 Automated Test Suite Results
-
-The system includes automated tests in `scripts/test-system.ts`. Results:
+## Layout
 
 ```
-============================================================
-OFFICE ATTENDANCE & WORK MANAGEMENT SYSTEM - TEST SUITE
-============================================================
-
-✓ Admin Authentication (ADMIN001) passed
-✓ Employee Authentication (EMP001) passed
-✓ Invalid Credentials Rejection passed
-✓ Password Hashing Verification passed
-✓ Database Session Creation & Token Hashing passed
-✓ Session Invalidation on Logout passed
-✓ Employee Admin Route Restriction passed
-✓ Admin Blocked from Employee Clock In/Out passed
-✓ Cross-Employee Data Isolation passed
-✓ Admin Employee Creation (EMP003) passed
-✓ Duplicate Employee ID Prevention passed
-✓ Admin Password Reset passed
-✓ Self-Service Password Change passed
-✓ Employee IST Date Check-In passed
-✓ Duplicate Check-In Prevention passed
-✓ Active Working Duration Calculation passed
-✓ Employee Check-Out passed
-✓ Duplicate Check-Out Prevention passed
-✓ Working Hours Math & Midnight-Crossing Calculation passed
-✓ Daily Remark Submission passed
-✓ Remark Length Boundary Validation passed
-✓ Remark Deadline Enforcement passed
-✓ Leave Request Submission passed
-✓ Overlapping Leave Request Prevention passed
-✓ Admin Leave Approval & Auto-Attendance passed
-✓ Admin Leave Rejection with Comments passed
-✓ Employee Pending Leave Cancellation passed
-✓ Unauthorized Leave Modification Blocked passed
-✓ Admin Manual Attendance Creation passed
-✓ Admin Attendance Correction & Audit Log passed
-✓ Audit Log Action Query passed
-✓ CSV Report Generation Structure passed
-✓ Genuine XLSX Binary Workbook Generation passed
-✓ Zero TypeScript Errors (npx tsc --noEmit)
-✓ Production Build (npm run build) 42/42 routes compiled
-✓ ESLint Code Quality (npm run lint) 0 errors
-
-============================================================
-ALL 36 TESTS PASSED (100% SUCCESS RATE)
-============================================================
+src/app/(employee)      employee pages
+src/app/admin/(portal)  admin pages
+src/app/api             route handlers
+src/components/ui       design-system components (colours are tokens in globals.css)
+src/lib/policy.ts       attendance rules (pure)
+src/lib/time.ts         IST dates and times (pure)
+src/lib/http.ts         route handler wrapper, validation, errors
+src/lib/auth.ts         sessions and access control
+src/proxy.ts            fast redirects and the origin check
+tests/                  unit and API tests
 ```
 
----
+## License
 
-## 📄 License
-MIT License. Created for internal office attendance and work management.
+MIT

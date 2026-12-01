@@ -1,86 +1,56 @@
-import { NextRequest } from "next/server";
+import { z } from "zod";
+import { loadDays } from "@/lib/attendance";
 import { requireAdmin } from "@/lib/auth";
-import { prisma } from "@/lib/db";
-import { calculateDuration, formatISTTime } from "@/lib/timezone";
-import { apiSuccess, apiError, apiUnauthorized } from "@/lib/response";
-import * as XLSX from "xlsx";
+import { expenseTotals } from "@/lib/expense-totals";
+import { dateSchema, handler, HttpError, monthSchema, ok, parseQuery } from "@/lib/http";
+import { dailySheet, summarySheet, toCsv, toXlsx } from "@/lib/reports";
+import { getPolicy } from "@/lib/settings";
+import { currentMonthIST, daySpan, monthBounds, todayIST } from "@/lib/time";
 
-export async function GET(req: NextRequest) {
-  let session;
-  try {
-    session = await requireAdmin();
-  } catch {
-    return apiUnauthorized();
-  }
-  void session;
+const schema = z.object({
+  /** daily: one date. monthly: totals per employee. detailed: every day of a month. */
+  type: z.enum(["daily", "monthly", "detailed"]).default("detailed"),
+  date: dateSchema.optional(),
+  month: monthSchema.optional(),
+  userId: z.string().optional(),
+  format: z.enum(["json", "csv", "xlsx"]).default("json"),
+});
 
-  const { searchParams } = new URL(req.url);
-  const type = searchParams.get("type") || "daily";
-  const date = searchParams.get("date");
-  const month = searchParams.get("month");
-  const userId = searchParams.get("userId");
-  const format = searchParams.get("format") || "json";
+export const GET = handler(async (req) => {
+  await requireAdmin();
+  const { type, date, month, userId, format } = parseQuery(req, schema);
+  const now = new Date();
 
-  const where: Record<string, unknown> = {};
-  if (date) where.attendanceDate = date;
-  if (month) where.attendanceDate = { gte: `${month}-01`, lte: `${month}-31` };
-  if (userId) where.userId = userId;
-
-  const records = await prisma.attendance.findMany({
-    where,
-    include: { user: { select: { employeeCode: true, name: true } } },
-    orderBy: [{ attendanceDate: "asc" }, { user: { employeeCode: "asc" } }],
+  const period = type === "daily" ? (date ?? todayIST(now)) : (month ?? currentMonthIST(now));
+  const range = type === "daily" ? { start: period, end: period } : monthBounds(period);
+  const expenses = type === "monthly" ? await expenseTotals({ ...range, userId }) : new Map<string, number>();
+  const data = await loadDays({
+    ...range,
+    userId,
+    policy: await getPolicy(),
+    now,
+    alsoInclude: new Set(expenses.keys()),
   });
+  if (userId && data.length === 0) throw new HttpError(404, "Employee not found");
 
-  const rows = records.map((r) => ({
-    "Employee Code": r.user.employeeCode,
-    "Employee Name": r.user.name,
-    "Date": r.attendanceDate,
-    "Check In": r.checkIn ? formatISTTime(r.checkIn) : "-",
-    "Check Out": r.checkOut ? formatISTTime(r.checkOut) : "-",
-    "Duration":
-      r.checkIn && r.checkOut
-        ? (() => {
-            const d = calculateDuration(r.checkIn, r.checkOut);
-            return `${d.hours}h ${d.minutes}m`;
-          })()
-        : "-",
-    "Status": r.status,
-    "Remark": r.remark || "",
-  }));
+  const sheet = type === "monthly" ? summarySheet(data, expenses, daySpan(range.start, range.end)) : dailySheet(data);
+  if (format === "json") return ok({ period, columns: sheet.columns, rows: sheet.rows, total: sheet.rows.length });
 
-  if (format === "json") {
-    return apiSuccess({ rows, total: rows.length });
-  }
-
+  const filename = `attendance-${type}-${period}.${format}`;
+  const headers = {
+    "Content-Disposition": `attachment; filename="${filename}"`,
+    "Cache-Control": "no-store",
+  };
   if (format === "csv") {
-    const headers = Object.keys(rows[0] || {});
-    const csv = [
-      headers.join(","),
-      ...rows.map((r) =>
-        headers.map((h) => `"${String(r[h as keyof typeof r]).replace(/"/g, '""')}"`).join(",")
-      ),
-    ].join("\n");
-    return new Response(csv, {
-      headers: {
-        "Content-Type": "text/csv",
-        "Content-Disposition": `attachment; filename="report-${type}-${date || month || "all"}.csv"`,
-      },
-    });
+    return new Response(toCsv(sheet), { headers: { ...headers, "Content-Type": "text/csv; charset=utf-8" } });
   }
 
-  if (format === "xlsx") {
-    const ws = XLSX.utils.json_to_sheet(rows);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Attendance");
-    const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
-    return new Response(buf, {
-      headers: {
-        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition": `attachment; filename="report-${type}-${date || month || "all"}.xlsx"`,
-      },
-    });
-  }
-
-  return apiError("Invalid format. Use json, csv, or xlsx.");
-}
+  // A monthly workbook carries the day-by-day log behind its totals.
+  const sheets = type === "monthly" ? [sheet, dailySheet(data)] : [sheet];
+  return new Response(new Uint8Array(toXlsx(sheets)), {
+    headers: {
+      ...headers,
+      "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    },
+  });
+});

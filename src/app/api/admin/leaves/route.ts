@@ -1,28 +1,17 @@
-import { NextRequest } from "next/server";
+import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { apiSuccess, apiUnauthorized } from "@/lib/response";
+import { handler, ok, pageArgs, pageMeta, pageSchema, parseQuery } from "@/lib/http";
 
-export async function GET(req: NextRequest) {
-  let session;
-  try {
-    session = await requireAdmin();
-  } catch {
-    return apiUnauthorized();
-  }
-  void session;
+const schema = pageSchema.extend({
+  status: z.enum(["PENDING", "APPROVED", "REJECTED", "CANCELLED"]).optional(),
+  userId: z.string().optional(),
+});
 
-  const { searchParams } = new URL(req.url);
-  const status = searchParams.get("status");
-  const userId = searchParams.get("userId");
-  const page = parseInt(searchParams.get("page") || "1");
-  const limit = Math.min(parseInt(searchParams.get("limit") || "20"), 100);
-  const skip = (page - 1) * limit;
-
-  const where: Record<string, unknown> = {};
-  if (status) where.status = status;
-  if (userId) where.userId = userId;
-
+export const GET = handler(async (req) => {
+  await requireAdmin();
+  const { status, userId, ...page } = parseQuery(req, schema);
+  const where = { status, userId };
   const [leaves, total] = await Promise.all([
     prisma.leaveRequest.findMany({
       where,
@@ -31,11 +20,9 @@ export async function GET(req: NextRequest) {
         reviewedBy: { select: { name: true } },
       },
       orderBy: { createdAt: "desc" },
-      skip,
-      take: limit,
+      ...pageArgs(page),
     }),
     prisma.leaveRequest.count({ where }),
   ]);
-
-  return apiSuccess({ leaves, total, page, limit });
-}
+  return ok({ leaves, ...pageMeta(total, page) });
+});

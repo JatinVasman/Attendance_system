@@ -1,28 +1,7 @@
+import "./load-env";
 import fs from "fs";
 import path from "path";
 import { createClient } from "@libsql/client";
-
-function loadEnv() {
-  const envPath = path.resolve(process.cwd(), ".env");
-  if (!fs.existsSync(envPath)) return;
-  const lines = fs.readFileSync(envPath, "utf8").split("\n");
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#")) continue;
-    const eqIdx = trimmed.indexOf("=");
-    if (eqIdx === -1) continue;
-    const key = trimmed.slice(0, eqIdx).trim();
-    let val = trimmed.slice(eqIdx + 1).trim();
-    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-      val = val.slice(1, -1);
-    }
-    if (!process.env[key]) {
-      process.env[key] = val;
-    }
-  }
-}
-
-loadEnv();
 
 function maskUrl(url: string): string {
   try {
@@ -50,13 +29,15 @@ async function main() {
   console.log(`Target: ${masked}`);
   console.log("Applying schema DDL to Turso cloud database...");
 
-  const migrationPath = path.resolve(process.cwd(), "prisma/migrations/20261116062143_init/migration.sql");
-  if (!fs.existsSync(migrationPath)) {
-    console.error(`❌ Migration file not found at: ${migrationPath}`);
-    process.exit(1);
-  }
-
-  const sqlContent = fs.readFileSync(migrationPath, "utf8");
+  // Every migration so far only creates tables and indexes, so re-running them is harmless.
+  const migrationsDir = path.resolve(process.cwd(), "prisma/migrations");
+  const sqlContent = fs
+    .readdirSync(migrationsDir)
+    .sort()
+    .map((name) => path.join(migrationsDir, name, "migration.sql"))
+    .filter((file) => fs.existsSync(file))
+    .map((file) => fs.readFileSync(file, "utf8"))
+    .join("\n");
 
   // Split into individual statements
   const statements = sqlContent
@@ -95,6 +76,9 @@ async function main() {
     "holidays",
     "audit_logs",
     "settings",
+    "travel_expenses",
+    "work_sessions",
+    "work_timers",
   ];
 
   console.log("Verifying tables in Turso cloud database...");

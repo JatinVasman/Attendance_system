@@ -1,25 +1,18 @@
-import { NextRequest } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requireEmployee } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { apiSuccess, apiError, apiUnauthorized } from "@/lib/response";
+import { handler, HttpError, ok } from "@/lib/http";
 
-export async function DELETE(
-  _req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  let session;
-  try {
-    session = await requireAuth();
-  } catch {
-    return apiUnauthorized();
-  }
-
+export const DELETE = handler<RouteContext<"/api/leave/[id]">>(async (_req, { params }) => {
+  const { user } = await requireEmployee();
   const { id } = await params;
   const leave = await prisma.leaveRequest.findUnique({ where: { id } });
-  if (!leave) return apiError("Leave request not found", 404);
-  if (leave.userId !== session.user.id) return apiError("Forbidden", 403);
-  if (leave.status !== "PENDING") return apiError("Only pending leaves can be cancelled");
+  if (!leave) throw new HttpError(404, "Leave request not found");
+  if (leave.userId !== user.id) throw new HttpError(403, "Forbidden");
 
-  await prisma.leaveRequest.update({ where: { id }, data: { status: "CANCELLED" } });
-  return apiSuccess({ message: "Leave cancelled" });
-}
+  const { count } = await prisma.leaveRequest.updateMany({
+    where: { id, status: "PENDING" },
+    data: { status: "CANCELLED" },
+  });
+  if (count === 0) throw new HttpError(409, "Only pending requests can be cancelled");
+  return ok({ message: "Leave cancelled" });
+});

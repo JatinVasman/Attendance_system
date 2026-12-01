@@ -8,25 +8,27 @@
     "postinstall": "prisma generate",
     "start": "next start",
     "lint": "eslint",
-    "test": "TARGET_DB=local tsx scripts/test-system.ts",
+    "test": "npm run test:unit && npm run build && npm run test:api",
     "seed:admin": "tsx scripts/seed-admin.ts",
-    "seed:test": "tsx scripts/seed-test-data.ts",
-    "db:migrate": "prisma migrate dev",
-    "db:push": "prisma db push",
+    "seed:test": "TARGET_DB=local tsx scripts/seed-test-data.ts",
+    "db:migrate": "DATABASE_URL=file:./dev.db prisma migrate dev",
+    "db:push": "DATABASE_URL=file:./dev.db prisma db push",
     "db:push:turso": "tsx scripts/sync-turso-schema.ts",
     "db:verify": "tsx scripts/verify-turso.ts",
-    "db:studio": "prisma studio",
-    "db:generate": "prisma generate"
+    "db:studio": "DATABASE_URL=file:./dev.db prisma studio",
+    "db:generate": "prisma generate",
+    "dev:local": "TARGET_DB=local next dev",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test:unit": "tsx --test tests/unit.test.ts",
+    "test:api": "tsx --test tests/api.test.ts",
+    "seed:admin:local": "TARGET_DB=local tsx scripts/seed-admin.ts",
+    "db:redact-audit": "tsx scripts/redact-audit-log.ts"
   },
   "dependencies": {
     "@libsql/client": "^0.5.3",
-    "@paralleldrive/cuid2": "^3.3.0",
     "@prisma/adapter-libsql": "^5.22.0",
     "@prisma/client": "^5.22.0",
-    "@types/bcryptjs": "^2.4.6",
     "bcryptjs": "^3.0.3",
-    "date-fns": "^4.4.0",
-    "date-fns-tz": "^3.2.0",
     "lucide-react": "^1.73.0",
     "next": "16.4.6",
     "react": "19.3.0",
@@ -44,6 +46,7 @@
     "eslint-config-next": "16.4.6",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
-    "typescript": "^5"
+    "typescript": "^5",
+    "@types/bcryptjs": "^2.4.6"
   }
 }

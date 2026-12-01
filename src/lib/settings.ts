@@ -1,34 +1,17 @@
 import { prisma } from "./db";
+import { parsePolicy, SETTING_DEFAULTS, type Policy, type RawSettings, type SettingKey } from "./policy";
 
-const DEFAULT_SETTINGS: Record<string, string> = {
-  officeName: "My Office",
-  officeStartTime: "10:00",
-  officeEndTime: "18:00",
-  timezone: "Asia/Kolkata",
-  weeklyOffDays: "0",
-  lateArrivalThreshold: "10:00",
-  remarkDeadlineHour: "21",
-  attendanceCorrectionEnabled: "true",
-};
-
-export async function getSetting(key: string): Promise<string> {
-  const setting = await prisma.setting.findUnique({ where: { key } });
-  return setting?.value ?? DEFAULT_SETTINGS[key] ?? "";
+export async function getRawSettings(): Promise<RawSettings> {
+  const rows = await prisma.setting.findMany();
+  const result: Record<string, string> = { ...SETTING_DEFAULTS };
+  for (const row of rows) if (row.key in SETTING_DEFAULTS) result[row.key] = row.value;
+  return result as RawSettings;
 }
 
-export async function getAllSettings(): Promise<Record<string, string>> {
-  const settings = await prisma.setting.findMany();
-  const result = { ...DEFAULT_SETTINGS };
-  for (const s of settings) {
-    result[s.key] = s.value;
-  }
-  return result;
+export async function getPolicy(): Promise<Policy> {
+  return parsePolicy(await getRawSettings());
 }
 
-export async function setSetting(key: string, value: string): Promise<void> {
-  await prisma.setting.upsert({
-    where: { key },
-    update: { value },
-    create: { key, value },
-  });
+export async function setSetting(key: SettingKey, value: string): Promise<void> {
+  await prisma.setting.upsert({ where: { key }, update: { value }, create: { key, value } });
 }

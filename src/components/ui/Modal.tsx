@@ -1,50 +1,113 @@
 "use client";
+import React, { useEffect, useId, useRef } from "react";
 import { X } from "lucide-react";
-import { useEffect } from "react";
+import { Button, IconButton } from "./Button";
+import { FormError } from "./Field";
 
 interface ModalProps {
   open: boolean;
   onClose: () => void;
   title: string;
   children: React.ReactNode;
-  size?: "sm" | "md" | "lg";
+  /** While true the dialog cannot be dismissed. */
+  busy?: boolean;
 }
 
-export function Modal({ open, onClose, title, children, size = "md" }: ModalProps) {
+/** Native <dialog>: focus trapping, Escape and background inertness come from the browser. */
+export function Modal({ open, onClose, title, children, busy = false }: ModalProps) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+
   useEffect(() => {
-    if (open) {
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "";
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (open && !dialog.open) {
+      dialog.showModal();
+      // Start in the form rather than on the close button.
+      dialog.querySelector<HTMLElement>("form :is(input, select, textarea)")?.focus();
     }
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    document.body.style.overflow = "hidden";
     return () => {
       document.body.style.overflow = "";
     };
   }, [open]);
 
-  if (!open) return null;
-
-  const sizeClass = { sm: "max-w-sm", md: "max-w-lg", lg: "max-w-2xl" }[size];
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={onClose}>
-      <div className="absolute inset-0 bg-black/40" />
-      <div
-        className={`relative bg-white rounded-2xl shadow-xl w-full ${sizeClass} max-h-[90vh] overflow-y-auto`}
-        onClick={e => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between p-6 border-b border-gray-100">
-          <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
+    <dialog
+      ref={ref}
+      aria-labelledby={titleId}
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!busy) onClose();
+      }}
+      onMouseDown={(e) => {
+        if (e.target === ref.current && !busy) onClose();
+      }}
+      className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border border-line bg-surface p-0 text-ink shadow-2xl"
+    >
+      {open && (
+        <div>
+          <header className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-line bg-surface py-3 pr-3 pl-5">
+            <h2 id={titleId} className="text-base font-semibold">
+              {title}
+            </h2>
+            <IconButton label="Close" onClick={onClose} disabled={busy}>
+              <X className="size-5" />
+            </IconButton>
+          </header>
+          <div className="p-5">{children}</div>
         </div>
-        <div className="p-6">{children}</div>
+      )}
+    </dialog>
+  );
+}
+
+export function ModalActions({ children }: { children: React.ReactNode }) {
+  return <div className="flex flex-wrap justify-end gap-2.5 pt-2">{children}</div>;
+}
+
+interface ConfirmProps {
+  open: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+  title: string;
+  confirmLabel: string;
+  tone?: "primary" | "danger";
+  pending?: boolean;
+  error?: string | null;
+  children: React.ReactNode;
+}
+
+export function ConfirmDialog({
+  open,
+  onClose,
+  onConfirm,
+  title,
+  confirmLabel,
+  tone = "danger",
+  pending = false,
+  error = null,
+  children,
+}: ConfirmProps) {
+  return (
+    <Modal open={open} onClose={onClose} title={title} busy={pending}>
+      <div className="space-y-4">
+        <div className="text-muted">{children}</div>
+        <FormError message={error} />
+        <ModalActions>
+          <Button onClick={onClose} disabled={pending}>
+            Keep as is
+          </Button>
+          <Button variant={tone} onClick={onConfirm} loading={pending}>
+            {confirmLabel}
+          </Button>
+        </ModalActions>
       </div>
-    </div>
+    </Modal>
   );
 }

@@ -21,9 +21,12 @@ model User {
 
   attendances    Attendance[]
   sessions       Session[]
-  leaveRequests  LeaveRequest[] @relation("EmployeeLeaveRequests")
-  reviewedLeaves LeaveRequest[] @relation("ReviewedLeaveRequests")
-  auditLogs      AuditLog[]     @relation("ActorAuditLogs")
+  leaveRequests  LeaveRequest[]  @relation("EmployeeLeaveRequests")
+  reviewedLeaves LeaveRequest[]  @relation("ReviewedLeaveRequests")
+  auditLogs      AuditLog[]      @relation("ActorAuditLogs")
+  travelExpenses TravelExpense[]
+  workSessions   WorkSession[]
+  workTimer      WorkTimer?
 
   @@map("users")
 }
@@ -109,6 +112,53 @@ model AuditLog {
   @@index([actorId])
   @@index([targetId])
   @@map("audit_logs")
+}
+
+/// One per employee per day. Money is whole paise, so totals are exact.
+model TravelExpense {
+  id          String   @id @default(cuid())
+  userId      String
+  date        String
+  amountPaise Int
+  description String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([userId, date])
+  @@index([date])
+  @@map("travel_expenses")
+}
+
+/// Work outside the clocked shift, entered by the employee. Belongs to the day it starts.
+model WorkSession {
+  id          String   @id @default(cuid())
+  userId      String
+  date        String
+  startAt     DateTime
+  endAt       DateTime
+  description String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, date])
+  @@index([date])
+  @@map("work_sessions")
+}
+
+/// A running extra-hours timer. One per employee; becomes a WorkSession when stopped.
+model WorkTimer {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  startedAt   DateTime
+  description String
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@map("work_timers")
 }
 
 model Setting {

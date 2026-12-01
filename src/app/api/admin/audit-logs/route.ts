@@ -1,40 +1,36 @@
-import { NextRequest } from "next/server";
+import { z } from "zod";
+import { redactJson } from "@/lib/audit";
+import { AUDIT_ACTIONS } from "@/lib/audit-actions";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { apiSuccess, apiUnauthorized } from "@/lib/response";
+import { handler, ok, pageArgs, pageMeta, pageSchema, parseQuery } from "@/lib/http";
 
-export async function GET(req: NextRequest) {
-  let session;
-  try {
-    session = await requireAdmin();
-  } catch {
-    return apiUnauthorized();
-  }
-  void session;
+const schema = pageSchema.extend({
+  action: z.enum(AUDIT_ACTIONS).optional(),
+  actorId: z.string().optional(),
+  targetId: z.string().optional(),
+});
 
-  const { searchParams } = new URL(req.url);
-  const page = parseInt(searchParams.get("page") || "1");
-  const limit = Math.min(parseInt(searchParams.get("limit") || "50"), 200);
-  const skip = (page - 1) * limit;
-  const targetId = searchParams.get("targetId");
-  const actorId = searchParams.get("actorId");
-  const action = searchParams.get("action");
-
-  const where: Record<string, unknown> = {};
-  if (targetId) where.targetId = targetId;
-  if (actorId) where.actorId = actorId;
-  if (action) where.action = { contains: action };
-
+export const GET = handler(async (req) => {
+  await requireAdmin();
+  const { action, actorId, targetId, ...page } = parseQuery(req, schema);
+  const where = { action, actorId, targetId };
   const [logs, total] = await Promise.all([
     prisma.auditLog.findMany({
       where,
       include: { actor: { select: { employeeCode: true, name: true } } },
       orderBy: { createdAt: "desc" },
-      skip,
-      take: limit,
+      ...pageArgs(page),
     }),
     prisma.auditLog.count({ where }),
   ]);
-
-  return apiSuccess({ logs, total, page, limit });
-}
+  return ok({
+    // Entries written by older versions may still hold passwords, so redact on the way out too.
+    logs: logs.map((log) => ({
+      ...log,
+      oldValue: redactJson(log.oldValue),
+      newValue: redactJson(log.newValue),
+    })),
+    ...pageMeta(total, page),
+  });
+});

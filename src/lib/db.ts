@@ -22,6 +22,12 @@ function createPrismaClient(): PrismaClient {
       process.env.TURSO_DATABASE_URL.startsWith("libsql://")
     );
 
+  if (process.env.VERCEL && !isTurso) {
+    console.error(
+      "[db] TURSO_DATABASE_URL / TURSO_AUTH_TOKEN are not set. Falling back to a local file, which does not persist on Vercel."
+    );
+  }
+
   const url = isTurso
     ? process.env.TURSO_DATABASE_URL!
     : (process.env.DATABASE_URL?.startsWith("file:")

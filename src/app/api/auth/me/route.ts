@@ -1,25 +1,12 @@
-import { getSession, getAdminSession } from "@/lib/auth";
-import { apiSuccess, apiUnauthorized } from "@/lib/response";
-import { NextRequest } from "next/server";
+import { z } from "zod";
+import { publicUser, requireAdmin, requireEmployee } from "@/lib/auth";
+import { handler, ok, parseQuery } from "@/lib/http";
 
-export async function GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url);
-  const forAdmin = searchParams.get("role") === "ADMIN";
+const schema = z.object({ portal: z.enum(["employee", "admin"]).default("employee") });
 
-  const session = forAdmin
-    ? await getAdminSession()
-    : ((await getAdminSession()) || (await getSession()));
-
-  if (!session) return apiUnauthorized();
-
-  return apiSuccess({
-    user: {
-      id: session.user.id,
-      employeeCode: session.user.employeeCode,
-      name: session.user.name,
-      role: session.user.role,
-      mustChangePassword: session.user.mustChangePassword,
-      isActive: session.user.isActive,
-    },
-  });
-}
+export const GET = handler(async (req) => {
+  const { portal } = parseQuery(req, schema);
+  const require = portal === "admin" ? requireAdmin : requireEmployee;
+  const session = await require({ allowTemporaryPassword: true });
+  return ok({ user: publicUser(session.user) });
+});

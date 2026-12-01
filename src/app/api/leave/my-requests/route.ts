@@ -1,20 +1,13 @@
-import { requireAuth } from "@/lib/auth";
+import { requireEmployee } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { apiSuccess, apiUnauthorized } from "@/lib/response";
+import { handler, ok } from "@/lib/http";
 
-export async function GET() {
-  let session;
-  try {
-    session = await requireAuth();
-  } catch {
-    return apiUnauthorized();
-  }
-
+export const GET = handler(async () => {
+  const { user } = await requireEmployee();
   const leaves = await prisma.leaveRequest.findMany({
-    where: { userId: session.user.id },
+    where: { userId: user.id },
     orderBy: { createdAt: "desc" },
     include: { reviewedBy: { select: { name: true } } },
   });
-
-  return apiSuccess({ leaves });
-}
+  return ok({ leaves });
+});

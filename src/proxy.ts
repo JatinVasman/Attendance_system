@@ -1,66 +1,47 @@
 import { NextRequest, NextResponse } from "next/server";
 
-export async function middleware(req: NextRequest) {
+const ADMIN_COOKIE = "admin_session_token";
+const EMPLOYEE_COOKIE = "session_token";
+
+/**
+ * Fast, optimistic checks only: is there a cookie at all, and does a write come from our own
+ * origin? Sessions are verified against the database in layouts and route handlers.
+ */
+export function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
-  // Public routes
-  if (pathname === "/login" || pathname === "/admin/login" || pathname.startsWith("/api/auth")) {
+  if (pathname.startsWith("/api/")) {
+    const origin = req.headers.get("origin");
+    if (origin && !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
+      const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
+      if (!URL.canParse(origin) || new URL(origin).host !== host) {
+        return NextResponse.json({ success: false, error: "Cross-origin request blocked" }, { status: 403 });
+      }
+    }
     return NextResponse.next();
   }
 
-  const token = req.cookies.get("session_token")?.value;
-  const adminToken = req.cookies.get("admin_session_token")?.value;
-
   if (pathname.startsWith("/admin")) {
-    if (!adminToken && !token) {
+    if (pathname !== "/admin/login" && !req.cookies.has(ADMIN_COOKIE)) {
       return NextResponse.redirect(new URL("/admin/login", req.url));
     }
+  } else if (!req.cookies.has(EMPLOYEE_COOKIE)) {
+    return NextResponse.redirect(new URL("/login", req.url));
   }
-
-  if (
-    pathname.startsWith("/dashboard") ||
-    pathname.startsWith("/attendance") ||
-    pathname.startsWith("/leave") ||
-    pathname.startsWith("/profile") ||
-    pathname.startsWith("/remarks") ||
-    pathname.startsWith("/my-reports")
-  ) {
-    if (!token && !adminToken) {
-      return NextResponse.redirect(new URL("/login", req.url));
-    }
-  }
-
-  if (pathname.startsWith("/api/admin")) {
-    if (!adminToken && !token) {
-      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
-    }
-  }
-
-  if (
-    pathname.startsWith("/api/employee") ||
-    pathname.startsWith("/api/attendance") ||
-    pathname.startsWith("/api/leave")
-  ) {
-    if (!token && !adminToken) {
-      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
-    }
-  }
-
   return NextResponse.next();
 }
 
 export const config = {
   matcher: [
-    "/dashboard/:path*",
+    "/api/:path*",
     "/admin/:path*",
+    "/dashboard/:path*",
     "/attendance/:path*",
     "/leave/:path*",
+    "/expenses/:path*",
+    "/extra-hours/:path*",
     "/profile/:path*",
     "/remarks/:path*",
     "/my-reports/:path*",
-    "/api/admin/:path*",
-    "/api/employee/:path*",
-    "/api/attendance/:path*",
-    "/api/leave/:path*",
   ],
 };

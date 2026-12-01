@@ -1,293 +1,181 @@
 "use client";
-import { useEffect, useState, useCallback } from "react";
-import { Users, Clock, CheckCircle, Calendar, RefreshCw, AlertTriangle, ArrowUpRight } from "lucide-react";
+import { useState } from "react";
 import Link from "next/link";
-import { Badge } from "@/components/ui/Badge";
+import { BarChart } from "@/components/BarChart";
+import { LEAVE_TYPE_LABEL, StatusBadge } from "@/components/ui/Badge";
+import { Card, EmptyState, ErrorState, Notice, PageHeader, RefreshButton, Skeleton, Stat, StatStrip } from "@/components/ui/Layout";
+import { Segmented } from "@/components/ui/Segmented";
+import { Person, Table, Td } from "@/components/ui/Table";
+import { useApi } from "@/hooks/useApi";
+import type { Day } from "@/lib/policy";
+import { formatDay, formatLate, formatMinutes, formatTime } from "@/lib/time";
 
-function fmtTime(iso: string | null | undefined) {
-  if (!iso) return "-";
-  try {
-    return new Date(iso).toLocaleTimeString("en-IN", {
-      timeZone: "Asia/Kolkata",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: true,
-    });
-  } catch {
-    return "-";
-  }
-}
-
-interface StatCardProps {
-  label: string;
-  value: number | string;
-  icon: React.ElementType;
-  color: string;
-  subtext?: string;
-  href?: string;
-}
-
-function StatCard({ label, value, icon: Icon, color, subtext, href }: StatCardProps) {
-  const content = (
-    <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm hover:border-gray-300 transition-all">
-      <div className="flex items-center justify-between mb-3">
-        <span className="text-sm font-medium text-gray-500">{label}</span>
-        <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${color}`}>
-          <Icon className="w-5 h-5" />
-        </div>
-      </div>
-      <div className="flex items-baseline justify-between">
-        <p className="text-2xl font-bold text-gray-900">{value}</p>
-        {href && (
-          <span className="text-xs text-indigo-600 font-medium flex items-center gap-0.5 hover:underline">
-            View <ArrowUpRight className="w-3.5 h-3.5" />
-          </span>
-        )}
-      </div>
-      {subtext && <p className="text-xs text-gray-400 mt-1">{subtext}</p>}
-    </div>
-  );
-
-  return href ? <Link href={href} className="block">{content}</Link> : content;
-}
-
-interface AttendanceRecord {
+interface PersonRef {
   id: string;
-  userId: string;
-  attendanceDate: string;
-  checkIn: string | null;
-  checkOut: string | null;
-  status: string;
-  remark: string | null;
-  user: {
-    id: string;
-    employeeCode: string;
-    name: string;
-  };
-  duration: { hours: number; minutes: number } | null;
+  name: string;
+  employeeCode: string;
 }
 
-interface DashboardData {
+interface Dashboard {
+  date: string;
   overview: {
     totalEmployees: number;
-    presentToday: number;
+    checkedIn: number;
     currentlyWorking: number;
+    late: number;
+    onLeave: number;
+    notIn: number;
     pendingLeaves: number;
+    missingCheckOuts: number;
   };
-  todayAttendances: AttendanceRecord[];
+  roster: { user: PersonRef; day: Day }[];
+  trend: { date: string; attended: number; closed: boolean }[];
+  pendingLeaves: {
+    id: string;
+    startDate: string;
+    endDate: string;
+    leaveType: string;
+    user: { name: string };
+  }[];
+  missingCheckOuts: { user: PersonRef; date: string }[];
 }
 
+type Filter = "all" | "working" | "not_in" | "late";
+const short = (date: string) => formatDay(date, { day: "numeric", month: "short" });
+const linkClass = "font-medium text-brand underline-offset-4 hover:underline";
+
 export default function AdminDashboardPage() {
-  const [data, setData] = useState<DashboardData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
+  const [filter, setFilter] = useState<Filter>("all");
+  const { data, error, loading, reload } = useApi<Dashboard>("/api/admin/dashboard");
 
-  const fetchData = useCallback(async () => {
-    try {
-      setRefreshing(true);
-      setError(null);
-      const res = await fetch("/api/admin/dashboard");
-      if (res.status === 401) {
-        window.location.href = "/admin/login";
-        return;
-      }
-      const json = await res.json();
-      if (json.success) {
-        setData(json.data);
-      } else {
-        setError(json.error || "Failed to load dashboard data");
-      }
-    } catch {
-      setError("Failed to fetch dashboard data. Please try again.");
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
-
-  if (loading) {
+  if (!data) {
+    if (error) return <Card flush><ErrorState message={error} onRetry={reload} /></Card>;
     return (
-      <div className="p-6 sm:p-8 space-y-6">
-        <div className="flex items-center justify-between">
-          <div className="space-y-2">
-            <div className="h-7 bg-gray-200 rounded-md w-40 animate-pulse" />
-            <div className="h-4 bg-gray-200 rounded-md w-60 animate-pulse" />
-          </div>
-          <div className="h-9 bg-gray-200 rounded-lg w-24 animate-pulse" />
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {[...Array(4)].map((_, i) => (
-            <div key={i} className="h-28 bg-gray-200 rounded-xl animate-pulse" />
-          ))}
-        </div>
-        <div className="h-80 bg-gray-200 rounded-xl animate-pulse" />
+      <div className="space-y-6">
+        <Skeleton className="h-14" />
+        <Skeleton className="h-24" />
+        <Skeleton className="h-96" />
       </div>
     );
   }
 
-  if (error) {
-    return (
-      <div className="p-8">
-        <div className="bg-red-50 border border-red-200 rounded-xl p-6 text-center max-w-lg mx-auto">
-          <AlertTriangle className="w-10 h-10 text-red-500 mx-auto mb-3" />
-          <h2 className="text-lg font-semibold text-red-900 mb-1">Failed to load overview</h2>
-          <p className="text-sm text-red-700 mb-4">{error}</p>
-          <button
-            onClick={fetchData}
-            className="px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-medium hover:bg-red-700 transition-colors"
-          >
-            Retry
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  const { overview, todayAttendances } = data || {
-    overview: { totalEmployees: 0, presentToday: 0, currentlyWorking: 0, pendingLeaves: 0 },
-    todayAttendances: [],
-  };
+  const { overview: o } = data;
+  const roster = data.roster.filter(({ day }) => {
+    if (filter === "working") return day.checkIn && !day.checkOut;
+    if (filter === "late") return day.lateBy > 0;
+    if (filter === "not_in") return !day.checkIn && ["NOT_MARKED", "ABSENT", "PENDING_REVIEW"].includes(day.status);
+    return true;
+  });
 
   return (
-    <div className="p-6 sm:p-8 space-y-6 max-w-7xl mx-auto">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-gray-900">Dashboard Overview</h1>
-          <p className="text-sm text-gray-500 mt-1">Real-time attendance and office activity overview</p>
-        </div>
-        <button
-          onClick={fetchData}
-          disabled={refreshing}
-          className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 active:bg-gray-100 transition-colors shadow-sm disabled:opacity-50 cursor-pointer self-start sm:self-auto"
+    <div className="space-y-6">
+      <PageHeader
+        title="Today"
+        description={formatDay(data.date, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
+      >
+        <RefreshButton onClick={reload} loading={loading} />
+      </PageHeader>
+
+      {o.missingCheckOuts > 0 && (
+        <Notice
+          tone="bad"
+          action={
+            <Link href="/admin/attendance?issue=missing_checkout" className="font-medium underline underline-offset-4">
+              Review
+            </Link>
+          }
         >
-          <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin text-indigo-600" : "text-gray-500"}`} />
-          <span>{refreshing ? "Refreshing..." : "Refresh"}</span>
-        </button>
-      </div>
+          {o.missingCheckOuts} {o.missingCheckOuts === 1 ? "shift has" : "shifts have"} no check-out in the last two weeks.
+        </Notice>
+      )}
 
-      {/* 4 Stat Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          label="Total Employees"
-          value={overview?.totalEmployees ?? 0}
-          icon={Users}
-          color="bg-blue-50 text-blue-600"
-          subtext="Active in organization"
-          href="/admin/employees"
-        />
-        <StatCard
-          label="Present Today"
-          value={overview?.presentToday ?? 0}
-          icon={CheckCircle}
-          color="bg-green-50 text-green-600"
-          subtext="Checked in today"
-          href="/admin/attendance"
-        />
-        <StatCard
-          label="Currently Working"
-          value={overview?.currentlyWorking ?? 0}
-          icon={Clock}
-          color="bg-indigo-50 text-indigo-600"
-          subtext="In office right now"
-        />
-        <StatCard
-          label="Pending Leaves"
-          value={overview?.pendingLeaves ?? 0}
-          icon={Calendar}
-          color="bg-orange-50 text-orange-600"
-          subtext="Requests awaiting review"
-          href="/admin/leaves"
-        />
-      </div>
+      <StatStrip>
+        <Stat label="Checked in" value={`${o.checkedIn} of ${o.totalEmployees}`} note={`${o.currentlyWorking} working now`} />
+        <Stat label="Not in" value={o.notIn} note="expected today" />
+        <Stat label="Late" value={o.late} tone={o.late ? "text-warn" : undefined} note="past the grace period" />
+        <Stat label="On leave" value={o.onLeave} note={`${o.pendingLeaves} requests pending`} />
+      </StatStrip>
 
-      {/* Today's Attendance Table */}
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-        <div className="p-5 border-b border-gray-100 flex items-center justify-between">
-          <div>
-            <h2 className="font-semibold text-gray-900 text-base">Today&apos;s Attendance</h2>
-            <p className="text-xs text-gray-500 mt-0.5">Showing live records for the current day</p>
-          </div>
-          <Link
-            href="/admin/attendance"
-            className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 hover:underline flex items-center gap-1"
-          >
-            All records &rarr;
-          </Link>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-gray-50/75 border-b border-gray-100 text-xs font-semibold uppercase tracking-wider text-gray-500">
-              <tr>
-                <th className="px-6 py-3.5">Employee</th>
-                <th className="px-6 py-3.5">Check In</th>
-                <th className="px-6 py-3.5">Check Out</th>
-                <th className="px-6 py-3.5">Duration</th>
-                <th className="px-6 py-3.5">Status</th>
-                <th className="px-6 py-3.5">Daily Remark</th>
+      <Card
+        title="Who's in"
+        flush
+        action={
+          <Segmented
+            label="Filter people"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: "all", label: "Everyone" },
+              { value: "working", label: "Working" },
+              { value: "not_in", label: "Not in" },
+              { value: "late", label: "Late" },
+            ]}
+          />
+        }
+      >
+        {roster.length === 0 ? (
+          <EmptyState title={data.roster.length === 0 ? "No active employees yet" : "Nobody matches this filter"}>
+            {data.roster.length === 0 && (
+              <Link href="/admin/employees" className={linkClass}>Add your first employee</Link>
+            )}
+          </EmptyState>
+        ) : (
+          <Table head={["Employee", "Status", "Check-in", "Check-out", "Worked", "Remark"]}>
+            {roster.map(({ user, day }) => (
+              <tr key={user.id}>
+                <Td><Person name={user.name} code={user.employeeCode} /></Td>
+                <Td><StatusBadge status={day.status} /></Td>
+                <Td className="tabular-nums whitespace-nowrap">
+                  {formatTime(day.checkIn)}
+                  {day.lateBy > 0 && <span className="block text-xs text-warn">{formatLate(day.lateBy)} late</span>}
+                </Td>
+                <Td className="tabular-nums whitespace-nowrap">
+                  {day.checkIn && !day.checkOut ? <span className="text-ok">Working</span> : formatTime(day.checkOut)}
+                </Td>
+                <Td className="tabular-nums whitespace-nowrap">{day.minutes ? formatMinutes(day.minutes) : "—"}</Td>
+                <Td className="max-w-64 truncate text-muted" title={day.remark ?? undefined}>{day.remark ?? "—"}</Td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100 text-gray-700">
-              {!todayAttendances || todayAttendances.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="px-6 py-12 text-center text-gray-400">
-                    <Clock className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-                    <p className="text-sm font-medium text-gray-500">No attendance records for today</p>
-                    <p className="text-xs text-gray-400 mt-0.5">Records will appear as employees check in</p>
-                  </td>
-                </tr>
-              ) : (
-                todayAttendances.map((a) => (
-                  <tr key={a.id} className="hover:bg-gray-50/80 transition-colors">
-                    <td className="px-6 py-3.5">
-                      <div className="font-medium text-gray-900">{a.user?.name}</div>
-                      <div className="text-xs font-mono text-gray-400">{a.user?.employeeCode}</div>
-                    </td>
-                    <td className="px-6 py-3.5 font-mono text-xs text-gray-600">
-                      {fmtTime(a.checkIn)}
-                    </td>
-                    <td className="px-6 py-3.5 font-mono text-xs text-gray-600">
-                      {fmtTime(a.checkOut)}
-                    </td>
-                    <td className="px-6 py-3.5 text-xs text-gray-600">
-                      {a.duration ? (
-                        <span className="font-medium text-gray-800">
-                          {a.duration.hours}h {a.duration.minutes}m
-                        </span>
-                      ) : a.checkIn && !a.checkOut ? (
-                        <span className="inline-flex items-center gap-1.5 text-xs text-indigo-600 font-medium">
-                          <span className="w-1.5 h-1.5 rounded-full bg-indigo-600 animate-pulse" />
-                          In progress
-                        </span>
-                      ) : (
-                        "-"
-                      )}
-                    </td>
-                    <td className="px-6 py-3.5">
-                      <Badge status={a.status} />
-                    </td>
-                    <td className="px-6 py-3.5">
-                      {a.remark ? (
-                        <div className="max-w-xs truncate text-xs text-gray-600" title={a.remark}>
-                          <span className="inline-block w-2 h-2 rounded-full bg-green-500 mr-1.5" />
-                          {a.remark}
-                        </div>
-                      ) : (
-                        <span className="text-xs text-gray-400 italic">Not submitted</span>
-                      )}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </Table>
+        )}
+      </Card>
+
+      <div className="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
+        <Card title="Attendance, last 14 days" description="People who came in each day. Shaded days were closed.">
+          <BarChart
+            label="People who attended on each of the last 14 days"
+            max={Math.max(o.totalEmployees, ...data.trend.map((t) => t.attended))}
+            bars={data.trend.map((t, i) => ({
+              key: t.date,
+              tick: i % 3 === 1 ? short(t.date) : "",
+              value: t.attended,
+              detail: `${formatDay(t.date, { weekday: "short", day: "numeric", month: "short" })}: ${t.attended} in${t.closed ? " (closed)" : ""}`,
+              inactive: t.closed,
+            }))}
+          />
+        </Card>
+
+        <Card
+          title="Leave to review"
+          flush
+          action={<Link href="/admin/leaves" className={linkClass}>All requests</Link>}
+        >
+          {data.pendingLeaves.length === 0 ? (
+            <EmptyState title="Nothing waiting for you" />
+          ) : (
+            <ul className="divide-y divide-line border-t border-line">
+              {data.pendingLeaves.map((leave) => (
+                <li key={leave.id} className="px-5 py-3">
+                  <p className="font-medium">{leave.user.name}</p>
+                  <p className="text-muted">
+                    {LEAVE_TYPE_LABEL[leave.leaveType]} · {short(leave.startDate)}
+                    {leave.endDate !== leave.startDate && ` – ${short(leave.endDate)}`}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
       </div>
     </div>
   );

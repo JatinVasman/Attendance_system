@@ -1,57 +1,35 @@
-import { NextRequest } from "next/server";
+import { z } from "zod";
+import { logAudit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { apiSuccess, apiError, apiUnauthorized } from "@/lib/response";
-import { z } from "zod";
+import { dateSchema, handler, HttpError, ok, parseBody, parseQuery } from "@/lib/http";
+import { todayIST } from "@/lib/time";
 
-const createSchema = z.object({
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  name: z.string().min(1).max(100),
-  type: z.string().default("PUBLIC"),
-});
+const listSchema = z.object({ year: z.string().regex(/^\d{4}$/, "Invalid year").optional() });
 
-export async function GET(req: NextRequest) {
-  let session;
-  try {
-    session = await requireAdmin();
-  } catch {
-    return apiUnauthorized();
-  }
-  void session;
-
-  const { searchParams } = new URL(req.url);
-  const year = searchParams.get("year") || new Date().getFullYear().toString();
-
+export const GET = handler(async (req) => {
+  await requireAdmin();
+  const year = parseQuery(req, listSchema).year ?? todayIST().slice(0, 4);
   const holidays = await prisma.holiday.findMany({
     where: { date: { gte: `${year}-01-01`, lte: `${year}-12-31` } },
     orderBy: { date: "asc" },
   });
+  return ok({ year, holidays });
+});
 
-  return apiSuccess({ holidays });
-}
+const createSchema = z.object({
+  date: dateSchema,
+  name: z.string().trim().min(1, "Name is required").max(100),
+  type: z.enum(["PUBLIC", "OPTIONAL"]).default("PUBLIC"),
+});
 
-export async function POST(req: NextRequest) {
-  let session;
-  try {
-    session = await requireAdmin();
-  } catch {
-    return apiUnauthorized();
+export const POST = handler(async (req) => {
+  const { user: admin } = await requireAdmin();
+  const data = await parseBody(req, createSchema);
+  if (await prisma.holiday.findUnique({ where: { date: data.date } })) {
+    throw new HttpError(409, "There is already a holiday on this date");
   }
-  void session;
-
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return apiError("Invalid request");
-  }
-
-  const result = createSchema.safeParse(body);
-  if (!result.success) return apiError(result.error.issues[0]?.message || "Validation failed");
-
-  const existing = await prisma.holiday.findUnique({ where: { date: result.data.date } });
-  if (existing) return apiError("Holiday already exists for this date");
-
-  const holiday = await prisma.holiday.create({ data: result.data });
-  return apiSuccess({ holiday }, 201);
-}
+  const holiday = await prisma.holiday.create({ data });
+  await logAudit({ actorId: admin.id, action: "CREATE_HOLIDAY", targetId: holiday.id, newValue: data });
+  return ok({ holiday }, 201);
+});

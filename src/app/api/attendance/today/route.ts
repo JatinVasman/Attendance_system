@@ -1,29 +1,17 @@
-import { requireAuth } from "@/lib/auth";
+import { findOpenShift } from "@/lib/attendance";
+import { requireEmployee } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { getISTDate, calculateDuration, formatDuration } from "@/lib/timezone";
-import { apiSuccess, apiUnauthorized } from "@/lib/response";
+import { handler, ok } from "@/lib/http";
+import { minutesBetween, todayIST } from "@/lib/time";
 
-export async function GET() {
-  let session;
-  try {
-    session = await requireAuth();
-  } catch {
-    return apiUnauthorized();
-  }
-
-  const userId = session.user.id;
-  const attendanceDate = getISTDate();
-
+export const GET = handler(async () => {
+  const { user } = await requireEmployee();
+  const now = new Date();
+  const date = todayIST(now);
   const attendance = await prisma.attendance.findUnique({
-    where: { userId_attendanceDate: { userId, attendanceDate } },
+    where: { userId_attendanceDate: { userId: user.id, attendanceDate: date } },
   });
-
-  let duration = null;
-  if (attendance?.checkIn) {
-    const endTime = attendance.checkOut || new Date();
-    const { hours, minutes, totalMinutes } = calculateDuration(attendance.checkIn, endTime);
-    duration = { hours, minutes, totalMinutes, formatted: formatDuration(hours, minutes) };
-  }
-
-  return apiSuccess({ attendance, duration, date: attendanceDate });
-}
+  const shift = (await findOpenShift(user.id, now)) ?? attendance;
+  const minutes = shift?.checkIn ? minutesBetween(shift.checkIn, shift.checkOut ?? now) : 0;
+  return ok({ date, attendance, shift, minutes });
+});

@@ -1,75 +1,43 @@
-import { NextRequest } from "next/server";
 import { z } from "zod";
+import { publicUser, startSession } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { verifyPassword } from "@/lib/password";
-import { createSession, SESSION_COOKIE_NAME, ADMIN_COOKIE_NAME } from "@/lib/auth";
-import { apiSuccess, apiError } from "@/lib/response";
-import { checkRateLimit } from "@/lib/rate-limit";
-import { cookies } from "next/headers";
+import { handler, HttpError, ok, parseBody } from "@/lib/http";
+import { hashPassword, verifyPassword } from "@/lib/password";
+import { clearRateLimit, hitRateLimit } from "@/lib/rate-limit";
 
-const loginSchema = z.object({
-  employeeCode: z.string().min(1).max(50).toUpperCase(),
-  password: z.string().min(1).max(200),
+const schema = z.object({
+  employeeCode: z.string().trim().min(1, "Enter your ID").max(50).toUpperCase(),
+  password: z.string().min(1, "Enter your password").max(200),
+  portal: z.enum(["employee", "admin"]).optional(),
 });
 
-export async function POST(req: NextRequest) {
-  const ip = req.headers.get("x-forwarded-for") || req.headers.get("x-real-ip") || "unknown";
-  if (!checkRateLimit(`login:${ip}`, 10, 60000)) {
-    return apiError("Too many login attempts. Please try again later.", 429);
-  }
+// Compared against when the account does not exist, so response time reveals nothing.
+let dummyHash: Promise<string> | undefined;
+const getDummyHash = () => (dummyHash ??= hashPassword("no-such-account"));
 
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return apiError("Invalid request body");
-  }
+const WINDOW_MS = 15 * 60_000;
 
-  const result = loginSchema.safeParse(body);
-  if (!result.success) {
-    return apiError("Invalid credentials");
-  }
+export const POST = handler(async (req) => {
+  const { employeeCode, password, portal } = await parseBody(req, schema);
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
 
-  const { employeeCode, password } = result.data;
+  const accountKey = `login:${ip}:${employeeCode}`;
+  const limited = [
+    hitRateLimit(accountKey, 8, WINDOW_MS),
+    hitRateLimit(`login-ip:${ip}`, 60, WINDOW_MS),
+    hitRateLimit(`login-account:${employeeCode}`, 40, WINDOW_MS),
+  ].some(Boolean);
+  if (limited) throw new HttpError(429, "Too many sign-in attempts. Please wait a few minutes and try again.");
 
   const user = await prisma.user.findUnique({ where: { employeeCode } });
-  if (!user || !user.isActive) {
-    return apiError("Invalid credentials");
+  const valid = await verifyPassword(password, user?.passwordHash ?? (await getDummyHash()));
+  if (!user || !valid || !user.isActive) throw new HttpError(401, "Incorrect ID or password");
+  if (portal === "admin" && user.role !== "ADMIN") {
+    throw new HttpError(403, "This portal is for administrators only");
   }
 
-  const valid = await verifyPassword(password, user.passwordHash);
-  if (!valid) {
-    return apiError("Invalid credentials");
-  }
-
-  const { token, expiresAt } = await createSession(user.id);
-
-  const cookieStore = await cookies();
-  cookieStore.set(SESSION_COOKIE_NAME, token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    expires: expiresAt,
-    path: "/",
-  });
-
-  if (user.role === "ADMIN") {
-    cookieStore.set(ADMIN_COOKIE_NAME, token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      expires: expiresAt,
-      path: "/",
-    });
-  }
-
-  return apiSuccess({
-    user: {
-      id: user.id,
-      employeeCode: user.employeeCode,
-      name: user.name,
-      role: user.role,
-      mustChangePassword: user.mustChangePassword,
-    },
-  });
-}
+  clearRateLimit(accountKey);
+  clearRateLimit(`login-account:${employeeCode}`);
+  await startSession(user);
+  return ok({ user: publicUser(user) });
+});

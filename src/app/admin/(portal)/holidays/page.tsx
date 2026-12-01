@@ -1,284 +1,148 @@
 "use client";
-import React, { useState, useEffect, useCallback } from "react";
-import {
-  Palmtree,
-  Plus,
-  Trash2,
-  Calendar,
-  RefreshCw,
-  AlertTriangle,
-} from "lucide-react";
-import { Modal } from "@/components/ui/Modal";
+import { useState } from "react";
+import { ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
+import { Button, IconButton } from "@/components/ui/Button";
+import { FormError, SelectField, TextField } from "@/components/ui/Field";
+import { Card, EmptyState, ErrorState, LoadingRows, PageHeader } from "@/components/ui/Layout";
+import { ConfirmDialog, Modal, ModalActions } from "@/components/ui/Modal";
+import { SrOnly, Table, Td } from "@/components/ui/Table";
 import { useToast } from "@/components/ui/Toast";
+import { useAction } from "@/hooks/useAction";
+import { useApi } from "@/hooks/useApi";
+import { api } from "@/lib/client";
+import { formatDay, todayIST } from "@/lib/time";
 
 interface Holiday {
   id: string;
   date: string;
   name: string;
   type: string;
-  createdAt: string;
 }
 
+const BLANK = { date: "", name: "", type: "PUBLIC" };
+
 export default function AdminHolidaysPage() {
-  const { success, error: toastError } = useToast();
+  const toast = useToast();
+  const [year, setYear] = useState(() => Number(todayIST().slice(0, 4)));
+  const { data, error, reload } = useApi<{ year: string; holidays: Holiday[] }>(`/api/admin/holidays?year=${year}`);
+  const [adding, setAdding] = useState(false);
+  const [form, setForm] = useState(BLANK);
+  const [deleting, setDeleting] = useState<Holiday | null>(null);
+  const addAction = useAction();
+  const deleteAction = useAction();
 
-  const [holidays, setHolidays] = useState<Holiday[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  // Add Modal State
-  const [isAddOpen, setIsAddOpen] = useState(false);
-  const [addDate, setAddDate] = useState("");
-  const [addName, setAddName] = useState("");
-  const [addType, setAddType] = useState("PUBLIC");
-  const [addLoading, setAddLoading] = useState(false);
-
-  const fetchHolidays = useCallback(async () => {
-    try {
-      setLoading(true);
-      const res = await fetch("/api/admin/holidays");
-      if (res.status === 401) {
-        window.location.href = "/admin/login";
-        return;
-      }
-      const data = await res.json();
-      if (data.success) {
-        setHolidays(data.data.holidays || []);
-      } else {
-        toastError(data.error || "Failed to load holidays");
-      }
-    } catch {
-      toastError("Error loading holidays list");
-    } finally {
-      setLoading(false);
-    }
-  }, [toastError]);
-
-  useEffect(() => {
-    fetchHolidays();
-  }, [fetchHolidays]);
-
-  const handleAddHoliday = async (e: React.FormEvent) => {
+  const add = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!addDate || !addName.trim()) {
-      toastError("Date and holiday name are required");
-      return;
-    }
-
-    try {
-      setAddLoading(true);
-      const res = await fetch("/api/admin/holidays", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          date: addDate,
-          name: addName.trim(),
-          type: addType,
-        }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        success("Holiday added successfully");
-        setIsAddOpen(false);
-        setAddDate("");
-        setAddName("");
-        setAddType("PUBLIC");
-        fetchHolidays();
-      } else {
-        toastError(data.error || "Failed to add holiday");
-      }
-    } catch {
-      toastError("Error creating holiday");
-    } finally {
-      setAddLoading(false);
+    if (await addAction.run(() => api("/api/admin/holidays", { method: "POST", body: form }))) {
+      toast.success("Holiday added");
+      setAdding(false);
+      setYear(Number(form.date.slice(0, 4)));
+      reload();
     }
   };
 
-  const handleDeleteHoliday = async (h: Holiday) => {
-    if (!window.confirm(`Are you sure you want to delete "${h.name}" on ${h.date}?`)) {
-      return;
-    }
-
-    try {
-      const res = await fetch(`/api/admin/holidays/${h.id}`, {
-        method: "DELETE",
-      });
-      const data = await res.json();
-      if (data.success) {
-        success("Holiday deleted successfully");
-        fetchHolidays();
-      } else {
-        toastError(data.error || "Failed to delete holiday");
-      }
-    } catch {
-      toastError("Error deleting holiday");
+  const remove = async () => {
+    if (await deleteAction.run(() => api(`/api/admin/holidays/${deleting!.id}`, { method: "DELETE" }))) {
+      toast.success("Holiday deleted");
+      setDeleting(null);
+      reload();
     }
   };
 
   return (
-    <div className="p-6 sm:p-8 space-y-6 max-w-5xl mx-auto">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-gray-900">Office Holidays</h1>
-          <p className="text-sm text-gray-500 mt-1">
-            Configure public and optional holidays observed by the organization
-          </p>
+    <div className="space-y-6">
+      <PageHeader title="Holidays" description="Public holidays are never counted as absences">
+        <div className="flex items-center rounded-lg border border-line-strong bg-surface">
+          <IconButton label="Previous year" onClick={() => setYear((y) => y - 1)}>
+            <ChevronLeft className="size-4" />
+          </IconButton>
+          <span className="w-14 text-center font-medium tabular-nums" aria-live="polite">{year}</span>
+          <IconButton label="Next year" onClick={() => setYear((y) => y + 1)}>
+            <ChevronRight className="size-4" />
+          </IconButton>
         </div>
-        <div className="flex items-center gap-3">
-          <Button
-            onClick={fetchHolidays}
-            variant="outline"
-            size="md"
-            icon={<RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />}
-          >
-            Refresh
-          </Button>
-          <Button
-            onClick={() => setIsAddOpen(true)}
-            variant="primary"
-            size="md"
-            icon={<Plus className="w-4 h-4" />}
-          >
-            Add Holiday
-          </Button>
-        </div>
-      </div>
+        <Button
+          variant="primary"
+          icon={<Plus className="size-4" aria-hidden />}
+          onClick={() => {
+            setForm(BLANK);
+            addAction.setError(null);
+            setAdding(true);
+          }}
+        >
+          Add holiday
+        </Button>
+      </PageHeader>
 
-      {/* Holiday List Table */}
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-        <div className="p-4 border-b border-gray-100 flex items-center justify-between">
-          <h2 className="font-semibold text-gray-900 text-sm">Official Holidays ({holidays.length})</h2>
-          <span className="text-xs text-gray-500">Attendance status automatically marked on holidays</span>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-gray-50/75 border-b border-gray-100 text-xs font-semibold uppercase tracking-wider text-gray-500">
-              <tr>
-                <th className="px-6 py-3.5">Date</th>
-                <th className="px-6 py-3.5">Holiday Name</th>
-                <th className="px-6 py-3.5">Type</th>
-                <th className="px-6 py-3.5 text-right">Action</th>
+      <Card flush>
+        {error ? (
+          <ErrorState message={error} onRetry={reload} />
+        ) : !data ? (
+          <LoadingRows rows={4} />
+        ) : data.holidays.length === 0 ? (
+          <EmptyState title={`No holidays in ${year}`} />
+        ) : (
+          <Table head={["Date", "Holiday", "Type", <SrOnly key="a">Actions</SrOnly>]}>
+            {data.holidays.map((holiday) => (
+              <tr key={holiday.id}>
+                <Td className="whitespace-nowrap">
+                  {formatDay(holiday.date, { weekday: "long", day: "numeric", month: "long" })}
+                </Td>
+                <Td className="font-medium">{holiday.name}</Td>
+                <Td>
+                  {holiday.type === "PUBLIC" ? <Badge tone="holiday">Office closed</Badge> : <Badge>Optional</Badge>}
+                </Td>
+                <Td className="text-right">
+                  <IconButton
+                    tone="danger"
+                    label={`Delete ${holiday.name}`}
+                    onClick={() => {
+                      deleteAction.setError(null);
+                      setDeleting(holiday);
+                    }}
+                  >
+                    <Trash2 className="size-4" />
+                  </IconButton>
+                </Td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100 text-gray-700">
-              {loading ? (
-                <tr>
-                  <td colSpan={4} className="px-6 py-12 text-center text-gray-400">
-                    <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-indigo-600" />
-                    <p className="text-sm">Loading holidays...</p>
-                  </td>
-                </tr>
-              ) : holidays.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="px-6 py-12 text-center text-gray-400">
-                    <Palmtree className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-                    <p className="text-sm font-medium text-gray-600">No holidays scheduled</p>
-                    <p className="text-xs text-gray-400 mt-0.5">Click &apos;Add Holiday&apos; to schedule one</p>
-                  </td>
-                </tr>
-              ) : (
-                holidays.map((h) => {
-                  const dateObj = new Date(h.date + "T00:00:00");
-                  const dayName = isNaN(dateObj.getTime())
-                    ? ""
-                    : dateObj.toLocaleDateString("en-IN", { weekday: "long" });
+            ))}
+          </Table>
+        )}
+      </Card>
 
-                  return (
-                    <tr key={h.id} className="hover:bg-gray-50/80 transition-colors">
-                      <td className="px-6 py-3.5 whitespace-nowrap">
-                        <div className="font-semibold text-gray-900 font-mono text-xs">{h.date}</div>
-                        <div className="text-[11px] text-gray-500">{dayName}</div>
-                      </td>
-                      <td className="px-6 py-3.5 font-medium text-gray-900">{h.name}</td>
-                      <td className="px-6 py-3.5">
-                        <span
-                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                            h.type === "PUBLIC"
-                              ? "bg-purple-50 text-purple-700 border border-purple-200"
-                              : "bg-blue-50 text-blue-700 border border-blue-200"
-                          }`}
-                        >
-                          {h.type}
-                        </span>
-                      </td>
-                      <td className="px-6 py-3.5 text-right">
-                        <button
-                          onClick={() => handleDeleteHoliday(h)}
-                          className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-                          title="Delete holiday"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Add Holiday Modal */}
-      <Modal
-        open={isAddOpen}
-        onClose={() => {
-          if (!addLoading) setIsAddOpen(false);
-        }}
-        title="Add Office Holiday"
-        size="md"
-      >
-        <form onSubmit={handleAddHoliday} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Holiday Date</label>
-            <input
-              type="date"
-              required
-              value={addDate}
-              onChange={(e) => setAddDate(e.target.value)}
-              className="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-            />
-          </div>
-
-          <Input
-            label="Holiday Name / Occasion"
-            required
-            placeholder="e.g. Independence Day, Diwali, New Year's Day"
-            value={addName}
-            onChange={(e) => setAddName(e.target.value)}
-          />
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Holiday Type</label>
-            <select
-              value={addType}
-              onChange={(e) => setAddType(e.target.value)}
-              className="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-            >
-              <option value="PUBLIC">PUBLIC (Office Closed)</option>
-              <option value="OPTIONAL">OPTIONAL (Restricted Holiday)</option>
-            </select>
-          </div>
-
-          <div className="pt-3 flex justify-end gap-3 border-t border-gray-100">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setIsAddOpen(false)}
-              disabled={addLoading}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" variant="primary" loading={addLoading}>
-              Save Holiday
-            </Button>
-          </div>
+      <Modal open={adding} onClose={() => setAdding(false)} title="Add holiday" busy={addAction.pending}>
+        <form onSubmit={add} className="space-y-4">
+          <FormError message={addAction.error} />
+          <TextField label="Date" type="date" required value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
+          <TextField label="Name" required maxLength={100} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          <SelectField
+            label="Type"
+            value={form.type}
+            onChange={(e) => setForm({ ...form, type: e.target.value })}
+            hint="Optional holidays are shown to employees, but the office counts as open."
+          >
+            <option value="PUBLIC">Public, office closed</option>
+            <option value="OPTIONAL">Optional</option>
+          </SelectField>
+          <ModalActions>
+            <Button onClick={() => setAdding(false)} disabled={addAction.pending}>Discard</Button>
+            <Button type="submit" variant="primary" loading={addAction.pending}>Add holiday</Button>
+          </ModalActions>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={deleting !== null}
+        onClose={() => setDeleting(null)}
+        onConfirm={remove}
+        title={`Delete ${deleting?.name ?? ""}?`}
+        confirmLabel="Delete holiday"
+        pending={deleteAction.pending}
+        error={deleteAction.error}
+      >
+        {deleting && `${formatDay(deleting.date)} becomes a working day again, so people without attendance will count as absent.`}
+      </ConfirmDialog>
     </div>
   );
 }
