@@ -8,7 +8,7 @@ import { Segmented } from "@/components/ui/Segmented";
 import { Person, Table, Td } from "@/components/ui/Table";
 import { useApi } from "@/hooks/useApi";
 import type { Day } from "@/lib/policy";
-import { formatDay, formatLate, formatMinutes, formatTime } from "@/lib/time";
+import { formatDay, formatMinutes, formatTime } from "@/lib/time";
 
 interface PersonRef {
   id: string;
@@ -22,7 +22,6 @@ interface Dashboard {
     totalEmployees: number;
     checkedIn: number;
     currentlyWorking: number;
-    late: number;
     onLeave: number;
     notIn: number;
     pendingLeaves: number;
@@ -40,7 +39,7 @@ interface Dashboard {
   missingCheckOuts: { user: PersonRef; date: string }[];
 }
 
-type Filter = "all" | "working" | "not_in" | "late";
+type Filter = "all" | "working" | "not_in";
 const short = (date: string) => formatDay(date, { day: "numeric", month: "short" });
 const linkClass = "font-medium text-brand underline-offset-4 hover:underline";
 
@@ -62,7 +61,6 @@ export default function AdminDashboardPage() {
   const { overview: o } = data;
   const roster = data.roster.filter(({ day }) => {
     if (filter === "working") return day.checkIn && !day.checkOut;
-    if (filter === "late") return day.lateBy > 0;
     if (filter === "not_in") return !day.checkIn && ["NOT_MARKED", "ABSENT", "PENDING_REVIEW"].includes(day.status);
     return true;
   });
@@ -92,7 +90,7 @@ export default function AdminDashboardPage() {
       <StatStrip>
         <Stat label="Checked in" value={`${o.checkedIn} of ${o.totalEmployees}`} note={`${o.currentlyWorking} working now`} />
         <Stat label="Not in" value={o.notIn} note="expected today" />
-        <Stat label="Late" value={o.late} tone={o.late ? "text-warn" : undefined} note="past the grace period" />
+        <Stat label="Missing check-outs" value={o.missingCheckOuts} tone={o.missingCheckOuts ? "text-bad" : undefined} note="last two weeks" />
         <Stat label="On leave" value={o.onLeave} note={`${o.pendingLeaves} requests pending`} />
       </StatStrip>
 
@@ -108,7 +106,6 @@ export default function AdminDashboardPage() {
               { value: "all", label: "Everyone" },
               { value: "working", label: "Working" },
               { value: "not_in", label: "Not in" },
-              { value: "late", label: "Late" },
             ]}
           />
         }
@@ -127,7 +124,6 @@ export default function AdminDashboardPage() {
                 <Td><StatusBadge status={day.status} /></Td>
                 <Td className="tabular-nums whitespace-nowrap">
                   {formatTime(day.checkIn)}
-                  {day.lateBy > 0 && <span className="block text-xs text-warn">{formatLate(day.lateBy)} late</span>}
                 </Td>
                 <Td className="tabular-nums whitespace-nowrap">
                   {day.checkIn && !day.checkOut ? <span className="text-ok">Working</span> : formatTime(day.checkOut)}

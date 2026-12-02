@@ -49,12 +49,7 @@ export function MonthView({ data, view, missingHint }: Props) {
           tone={summary.absent ? "text-bad" : undefined}
           note={`${summary.leave} on leave`}
         />
-        <Stat
-          label="Late arrivals"
-          value={summary.late}
-          tone={summary.late ? "text-warn" : undefined}
-          note={`${summary.attendanceRate}% attendance`}
-        />
+        <Stat label="Attendance" value={`${summary.attendanceRate}%`} note="of expected days" />
         <Stat
           label="Total hours"
           value={formatMinutes(summary.minutes + summary.extraMinutes)}
@@ -80,7 +75,6 @@ export function MonthView({ data, view, missingHint }: Props) {
                   <Td><StatusBadge status={day.status} /></Td>
                   <Td className="tabular-nums whitespace-nowrap">
                     {formatTime(day.checkIn)}
-                    {day.lateBy > 0 && <span className="ml-2 text-xs text-warn">late</span>}
                   </Td>
                   <Td className="tabular-nums whitespace-nowrap">
                     {day.missingCheckOut ? <span className="text-bad">Missing</span> : formatTime(day.checkOut)}

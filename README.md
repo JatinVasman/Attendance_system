@@ -28,9 +28,9 @@ npm run dev:local
 ## What it does
 
 **Employees** check in and out, write a daily remark before a deadline, request leave, record a daily
-travel expense and extra hours worked outside the shift, and see their own calendar, hours and lateness.
+travel expense and extra hours worked outside the shift, and see their own calendar and hours.
 
-**Administrators** see who is in, late, on leave or missing; correct attendance (a reason is
+**Administrators** see who is in, on leave or missing; correct attendance (a reason is
 required); approve, reject or revoke leave; see travel expenses; manage accounts and holidays; export CSV and Excel; and
 read the audit log.
 
@@ -43,7 +43,6 @@ All rules live in [`src/lib/policy.ts`](src/lib/policy.ts) and are configured on
 | Shift of at least the full-day hours (default 7) | Present |
 | Shift of at least the half-day hours (default 4) | Half day |
 | Anything shorter | Needs review, for an admin to decide |
-| Check-in later than opening time plus grace period (default 15 min) | Late |
 | Past working day with no record | Absent |
 | Weekly off day or public holiday with no record | Weekly off / Holiday |
 | Day before the account was created | Not counted |

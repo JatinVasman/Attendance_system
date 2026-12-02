@@ -22,7 +22,6 @@ const schema = z
     officeStartTime: clock,
     officeEndTime: clock,
     weeklyOffDays: z.string().regex(/^([0-6](,[0-6])*)?$/, "Invalid weekly off days"),
-    lateGraceMinutes: between("Grace period", 0, 240),
     halfDayHours: between("Half-day hours", 0.5, 12),
     fullDayHours: between("Full-day hours", 1, 16),
     remarkDeadlineHour: between("Remark deadline", 1, 24),

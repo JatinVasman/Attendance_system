@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { redact, redactJson } from "../src/lib/audit";
-import { classifyShift, deriveDay, isPastRemarkDeadline, lateMinutes, parsePolicy, summarize } from "../src/lib/policy";
+import { classifyShift, deriveDay, isPastRemarkDeadline, parsePolicy, summarize } from "../src/lib/policy";
 import { csvCell, dailySheet, summarySheet, toCsv } from "../src/lib/reports";
 import { formatRupees, parseRupees } from "../src/lib/expenses";
 import { sessionTimes } from "../src/lib/work-sessions";
@@ -53,13 +53,6 @@ describe("policy", () => {
     assert.equal(classifyShift(5, parsePolicy({ autoStatusEnabled: "false" })), "PRESENT");
   });
 
-  test("lateness starts after the grace period and counts from opening time", () => {
-    const at = (hhmm: string) => lateMinutes(time.istInstant("2026-12-01", hhmm), "2026-12-01", policy);
-    assert.equal(at("09:00"), 0);
-    assert.equal(at("10:15"), 0);
-    assert.equal(at("10:16"), 16);
-  });
-
   test("remark deadline, including midnight", () => {
     const at = (hhmm: string, p = parsePolicy({ remarkDeadlineHour: "21" })) => isPastRemarkDeadline(new Date(time.istInstant("2026-12-01", hhmm)), p);
     assert.ok(!at("20:59"));
@@ -69,10 +62,9 @@ describe("policy", () => {
   });
 
   test("bad stored settings fall back to defaults", () => {
-    const p = parsePolicy({ fullDayHours: "abc", weeklyOffDays: "0,9,x,6", lateGraceMinutes: "0" });
+    const p = parsePolicy({ fullDayHours: "abc", weeklyOffDays: "0,9,x,6" });
     assert.equal(p.fullDayHours, 7);
     assert.deepEqual(p.weeklyOffDays, [0, 6]);
-    assert.equal(p.lateGraceMinutes, 0);
     assert.deepEqual(parsePolicy({ weeklyOffDays: "" }).weeklyOffDays, []);
   });
 });
@@ -135,8 +127,8 @@ describe("derived days", () => {
     ];
     const s = summarize(days);
     assert.deepEqual(
-      [s.present, s.halfDays, s.absent, s.late, s.minutes, s.averageMinutes, s.attendanceRate],
-      [1, 1, 1, 1, 780, 390, 50]
+      [s.present, s.halfDays, s.absent, s.minutes, s.averageMinutes, s.attendanceRate],
+      [1, 1, 1, 780, 390, 50]
     );
     assert.equal(summarize([]).attendanceRate, 0);
   });

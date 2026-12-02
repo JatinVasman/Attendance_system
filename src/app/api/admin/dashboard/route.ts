@@ -51,7 +51,6 @@ export const GET = handler(async () => {
       totalEmployees: roster.length,
       checkedIn: roster.filter(({ day }) => day.checkIn).length,
       currentlyWorking: roster.filter(({ day }) => day.checkIn && !day.checkOut).length + overnight,
-      late: roster.filter(({ day }) => day.lateBy > 0).length,
       onLeave: roster.filter(({ day }) => day.status === "LEAVE").length,
       notIn: roster.filter(({ day }) => !day.checkIn && ["NOT_MARKED", "ABSENT", "PENDING_REVIEW"].includes(day.status)).length,
       pendingLeaves: pendingLeaveCount,

@@ -103,7 +103,7 @@ export default function EmployeeDashboardPage() {
         <StatStrip>
           <Stat label="Present" value={summary.present} note={summary.halfDays ? `plus ${summary.halfDays} half` : "days"} />
           <Stat label="Hours worked" value={formatMinutes(summary.minutes)} note={`${formatMinutes(summary.averageMinutes)} a day`} />
-          <Stat label="Late arrivals" value={summary.late} tone={summary.late ? "text-warn" : undefined} />
+          <Stat label="Attendance" value={`${summary.attendanceRate}%`} note="of expected days" />
           <Stat label="Absent" value={summary.absent} tone={summary.absent ? "text-bad" : undefined} note={`${summary.leave} on leave`} />
         </StatStrip>
       </section>

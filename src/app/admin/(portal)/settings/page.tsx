@@ -86,17 +86,9 @@ export default function AdminSettingsPage() {
       </Card>
 
       <Card title="Working hours">
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2">
           <TextField label="Office opens" type="time" {...bind("officeStartTime")} />
           <TextField label="Office closes" type="time" {...bind("officeEndTime")} />
-          <TextField
-            label="Grace period (minutes)"
-            type="number"
-            min={0}
-            max={240}
-            hint="Later than this counts as late"
-            {...bind("lateGraceMinutes")}
-          />
         </div>
       </Card>
 

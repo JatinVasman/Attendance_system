@@ -22,7 +22,7 @@ import { useApi } from "@/hooks/useApi";
 import { useEmployees } from "@/hooks/useEmployees";
 import { api, withQuery } from "@/lib/client";
 import { ATTENDANCE_STATUSES } from "@/lib/policy";
-import { formatDay, formatLate, formatMinutes, formatTime, todayIST } from "@/lib/time";
+import { formatDay, formatMinutes, formatTime, todayIST } from "@/lib/time";
 
 interface List {
   records: AttendanceRow[];
@@ -116,7 +116,6 @@ function AttendanceManager() {
                   <Td><StatusBadge status={row.status} /></Td>
                   <Td className="tabular-nums whitespace-nowrap">
                     {formatTime(row.checkIn)}
-                    {row.lateBy > 0 && <span className="block text-xs text-warn">{formatLate(row.lateBy)} late</span>}
                   </Td>
                   <Td className="tabular-nums whitespace-nowrap">
                     {row.missingCheckOut ? (

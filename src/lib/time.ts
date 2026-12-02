@@ -102,11 +102,6 @@ export function formatMinutes(total: number): string {
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
-/** Compact form for short spans: "26 min", "1h 5m". */
-export function formatLate(minutes: number): string {
-  return minutes < 60 ? `${minutes} min` : formatMinutes(minutes);
-}
-
 // ---- Display ------------------------------------------------------------
 
 const timeFormat = new Intl.DateTimeFormat("en-IN", {

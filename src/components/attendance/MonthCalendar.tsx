@@ -4,7 +4,7 @@ import { StatusBadge, statusInfo, TONE_CLASS } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Layout";
 import { Modal } from "@/components/ui/Modal";
 import type { Day } from "@/lib/policy";
-import { formatDay, formatLate, formatMinutes, formatTime, todayIST, weekdayOf } from "@/lib/time";
+import { formatDay, formatMinutes, formatTime, todayIST, weekdayOf } from "@/lib/time";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const QUIET = new Set(["UPCOMING", "NOT_JOINED", "NOT_MARKED", "WEEKLY_OFF"]);
@@ -88,7 +88,6 @@ export function DayDetails({
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge status={day.status} />
             {day.holidayName && <span className="text-muted">{day.holidayName}</span>}
-            {day.lateBy > 0 && <span className="text-warn">Late by {formatLate(day.lateBy)}</span>}
           </div>
           <dl className="grid grid-cols-3 gap-4">
             {[

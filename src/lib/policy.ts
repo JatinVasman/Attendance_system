@@ -2,7 +2,7 @@
  * Attendance rules. Pure and isomorphic: every number shown in a dashboard, calendar or
  * export is produced here, so they can never disagree with each other.
  */
-import { istDateOf, minutesBetween, minutesOfDayIST, parseClock, weekdayOf } from "./time";
+import { istDateOf, minutesBetween, minutesOfDayIST, weekdayOf } from "./time";
 
 export const ATTENDANCE_STATUSES = [
   "PRESENT",
@@ -28,7 +28,6 @@ export const SETTING_DEFAULTS = {
   officeStartTime: "10:00",
   officeEndTime: "18:00",
   weeklyOffDays: "0",
-  lateGraceMinutes: "15",
   halfDayHours: "4",
   fullDayHours: "7",
   remarkDeadlineHour: "24",
@@ -42,7 +41,6 @@ export interface Policy {
   officeStartTime: string;
   officeEndTime: string;
   weeklyOffDays: number[];
-  lateGraceMinutes: number;
   halfDayHours: number;
   fullDayHours: number;
   remarkDeadlineHour: number;
@@ -65,7 +63,6 @@ export function parsePolicy(raw: Partial<Record<string, string>>): Policy {
       .filter((d) => d.trim() !== "")
       .map(Number)
       .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6),
-    lateGraceMinutes: num(s.lateGraceMinutes, SETTING_DEFAULTS.lateGraceMinutes),
     halfDayHours: num(s.halfDayHours, SETTING_DEFAULTS.halfDayHours),
     fullDayHours: num(s.fullDayHours, SETTING_DEFAULTS.fullDayHours),
     remarkDeadlineHour: num(s.remarkDeadlineHour, SETTING_DEFAULTS.remarkDeadlineHour),
@@ -80,13 +77,6 @@ export function classifyShift(minutes: number, policy: Policy): AttendanceStatus
   if (!policy.autoStatusEnabled || minutes >= policy.fullDayHours * 60) return "PRESENT";
   if (minutes >= policy.halfDayHours * 60) return "HALF_DAY";
   return "PENDING_REVIEW";
-}
-
-/** Minutes after office start, or 0 when within the grace period. */
-export function lateMinutes(checkIn: Date | string, attendanceDate: string, policy: Policy): number {
-  if (istDateOf(checkIn) !== attendanceDate) return 0;
-  const late = minutesOfDayIST(checkIn) - parseClock(policy.officeStartTime);
-  return late > policy.lateGraceMinutes ? late : 0;
 }
 
 export function isPastRemarkDeadline(now: Date, policy: Policy): boolean {
@@ -129,7 +119,6 @@ export interface Day {
   checkIn: string | null;
   checkOut: string | null;
   minutes: number;
-  lateBy: number;
   missingCheckOut: boolean;
   remark: string | null;
   /** Employee-entered work outside the shift. Kept apart from minutes, and never changes the status. */
@@ -173,7 +162,6 @@ export function deriveDay(input: {
     checkIn: iso(checkIn),
     checkOut: iso(checkOut),
     minutes: checkIn && checkOut ? minutesBetween(checkIn, checkOut) : 0,
-    lateBy: checkIn && status === "PRESENT" ? lateMinutes(checkIn, date, policy) : 0,
     missingCheckOut: Boolean(
       checkIn && !checkOut && minutesBetween(checkIn, now) >= MAX_SHIFT_HOURS * 60
     ),
@@ -197,7 +185,6 @@ export interface Summary {
   absent: number;
   leave: number;
   pendingReview: number;
-  late: number;
   missingCheckOuts: number;
   minutes: number;
   extraMinutes: number;
@@ -225,7 +212,6 @@ export function summarize(days: Day[]): Summary {
     absent,
     leave,
     pendingReview,
-    late: days.filter((d) => d.lateBy > 0).length,
     missingCheckOuts: days.filter((d) => d.missingCheckOut).length,
     minutes,
     extraMinutes: days.reduce((sum, d) => sum + d.extraMinutes, 0),
